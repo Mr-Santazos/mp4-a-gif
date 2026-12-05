@@ -1,6 +1,6 @@
 # MP4 a GIF
 
-Aplicación web para convertir vídeos (MP4, MOV, WebM) en GIF o en PNG animado. Es un único archivo HTML y todo el proceso ocurre en el navegador: el vídeo no se sube a ningún servidor.
+Aplicación web para recortar vídeos (MP4, MOV, WebM), hacer zoom en una zona y guardarlos como GIF, PNG animado o MP4. Todo el proceso ocurre en el navegador: el vídeo no se sube a ningún servidor. Se puede instalar como app y funciona sin conexión.
 
 ## Funciones
 
@@ -11,16 +11,28 @@ Aplicación web para convertir vídeos (MP4, MOV, WebM) en GIF o en PNG animado.
 - Zoom: convertir solo una zona del vídeo, manteniendo la proporción para que el resultado salga al tamaño original.
 - GIF con paleta propia de 256 colores en cada fotograma (median cut refinado con k-means) y tramado Floyd–Steinberg opcional.
 - PNG animado (APNG) sin ninguna pérdida de calidad.
+- MP4 (H.264) con audio: recortador de vídeo con zoom, velocidad y calidad máxima, alta o media. Usa WebCodecs y [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) (MIT), incluido en `index.html`.
+- Detección de los fps del vídeo para usarlos en la salida.
+- Instalable como app (PWA) con icono propio y uso sin conexión.
 - Previsualización en bucle a la velocidad elegida, pantalla completa del vídeo y del resultado.
 - Convertir otro vídeo conservando los mismos ajustes.
 
 ## Uso
 
-Abre `index.html` en un navegador moderno (Chrome, Edge, Firefox o Safari), o publícalo con GitHub Pages:
-*Settings → Pages → Deploy from a branch → `main` / raíz*.
+Versión web: https://mr-santazos.github.io/mp4-a-gif/ (GitHub Pages, rama `main`, raíz).
+
+Para instalarla, pulsa «Instalar» al final de la página. En iPhone/iPad: Compartir → «Añadir a pantalla de inicio».
+
+## Archivos
+
+- `index.html`: la aplicación completa.
+- `manifest.webmanifest` y `sw.js`: lo necesario para instalarla y usarla sin conexión.
+- `icons/`: icono de la pestaña y de la app.
 
 ## Notas
 
 - El GIF está limitado a 256 colores por fotograma, así que nunca es exactamente igual al vídeo. Para una copia idéntica, usa PNG animado.
 - Ampliar una zona no añade detalle: los píxeles nuevos se interpolan.
 - Los vídeos en HEVC/H.265 solo se abren en navegadores que tengan ese códec.
+- El MP4 se vuelve a codificar (no es una copia bit a bit). El audio va en AAC, o en Opus si el navegador no codifica AAC. A otra velocidad, el tono del audio también cambia.
+- La salida MP4 necesita WebCodecs: Chrome, Edge, Safari 16.4+ o Firefox 130+.
