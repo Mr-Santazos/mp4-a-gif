@@ -673,13 +673,18 @@ const PAGES='https://mr-santazos.github.io/mp4-a-gif/';
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const ownSite=/github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
 const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-function instDone(){$('itext').textContent='La app ya está instalada en este dispositivo.';$('ibtn').classList.add('hide')}
-if(standalone())instDone();
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();bip=e});
-addEventListener('appinstalled',()=>{bip=null;instDone()});
+// Oculta la sección de instalar si la app ya está instalada (dentro de la app, o detectado desde el navegador)
+const LSK='mp4agif-installed';
+const setInst=x=>{try{x?localStorage.setItem(LSK,'1'):localStorage.removeItem(LSK)}catch(e){}};
+const getInst=()=>{try{return localStorage.getItem(LSK)==='1'}catch(e){return false}};
+const hideInst=()=>$('inst').classList.add('hide');
+if(standalone()){setInst(true);hideInst()}else if(ownSite&&getInst())hideInst();
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();bip=e;setInst(false);$('inst').classList.remove('hide')});
+addEventListener('appinstalled',()=>{bip=null;setInst(true);hideInst()});
+try{if(ownSite&&navigator.getInstalledRelatedApps)navigator.getInstalledRelatedApps().then(a=>{if(a&&a.length){setInst(true);hideInst()}}).catch(()=>{})}catch(e){}
 $('ibtn').onclick=async()=>{
   const t=$('itext');
-  if(bip){bip.prompt();try{const r=await bip.userChoice;if(r.outcome==='accepted')instDone()}catch(e){}bip=null;return}
+  if(bip){bip.prompt();try{const r=await bip.userChoice;if(r.outcome==='accepted'){setInst(true);hideInst()}}catch(e){}bip=null;return}
   if(!ownSite){t.innerHTML='Para instalarla, abre la versión web en <a href="'+PAGES+'">'+PAGES.replace('https://','').replace(/\/$/,'')+'</a> y pulsa allí «Instalar».';return}
   if(isIOS){t.textContent='En iPhone o iPad: pulsa el botón Compartir de Safari y elige «Añadir a pantalla de inicio».';return}
   t.textContent='Abre el menú del navegador (⋮) y elige «Instalar aplicación» o «Añadir a pantalla de inicio». Firefox de ordenador no permite instalar apps web.';

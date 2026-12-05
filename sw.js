@@ -1,6 +1,6 @@
 // Service worker de MP4 a GIF: permite instalar la app y usarla sin conexión.
 // Primero intenta la red (para recibir siempre la última versión) y, si no hay conexión, usa la copia guardada.
-const CACHE = 'mp4-a-gif-v1';
+const CACHE = 'mp4-a-gif-v2';
 const FILES = [
   './',
   'index.html',
