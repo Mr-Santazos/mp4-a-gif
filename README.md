@@ -9,6 +9,8 @@ Aplicación web para recortar vídeos (MP4, MOV, WebM), hacer zoom en una zona y
 - Fotogramas por segundo de 1 a 50 (30 por defecto).
 - Velocidad de 0,1× a 10×, con accesos rápidos a 0,5×, 0,67×, 1×, 1,5× y 2×.
 - Zoom: convertir solo una zona del vídeo, manteniendo la proporción para que el resultado salga al tamaño original.
+- Giro de 90°, 180° y 270°, con vista previa del resultado.
+- Unir varios vídeos en uno: cada uno con su propio recorte de tiempo, en el orden que elijas. El tamaño lo marca el primero; si otro tiene distinta proporción, se encaja con bandas negras.
 - GIF con paleta propia de 256 colores en cada fotograma (median cut refinado con k-means) y tramado Floyd–Steinberg opcional.
 - PNG animado (APNG) sin ninguna pérdida de calidad.
 - MP4 (H.264) con audio: recortador de vídeo con zoom, velocidad y calidad máxima, alta o media. Usa WebCodecs y [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) (MIT), incluido en `index.html`.
