@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MP4 a GIF</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: práctica, directa, una herramienta de taller
+   IDEA: una tira de película que se recorta y se revela en GIF
+   PICTURE: la propia herramienta: el vídeo con su recorte y el GIF resultante
+   COLOUR and TYPE: blanco, negro, rojo señal #e4002b, un gris; Archivo ancho 800 + Archivo
+   LAYOUT: vídeo grande a la izquierda, ajustes en columna a la derecha; se apila en móvil */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#0e0e0e,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--panel:light-dark(#f1f1f1,#1a1a1a);--line:light-dark(#d9d9d9,#2c2c2c);--red:#e4002b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+header{border-top:6px solid var(--ink);padding-top:18px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between}
+h1{font-size:clamp(32px,6vw,52px);line-height:1.05;margin:0;font-weight:800;font-stretch:112%;letter-spacing:-.01em}
+h1 b{color:var(--red)}
+header p{margin:0;color:var(--mute);max-width:46ch}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px;margin-top:24px}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+.stage{background:var(--panel);border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
+#drop{flex:1;min-height:340px;display:grid;place-items:center;text-align:center;padding:24px;border:2px dashed var(--line);border-radius:6px;cursor:pointer;transition:border-color .2s,background .2s}
+#drop.over{border-color:var(--red);background:color-mix(in srgb,var(--red) 7%,transparent)}
+#drop svg{width:min(320px,80%);height:auto;display:block;margin:0 auto 16px}
+#drop strong{display:block;font-size:20px;font-weight:700}
+#drop span{color:var(--mute);font-size:15px}
+video{width:100%;max-height:60vh;background:#000;display:block}
+.fsw{position:relative}.fsx{display:none}
+#crop{position:absolute;pointer-events:none;overflow:hidden;z-index:1}
+#cbox{position:absolute;pointer-events:auto;cursor:move;touch-action:none;outline:2px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.55)}
+#cbox i{position:absolute;width:26px;height:26px;border:3px solid var(--red);touch-action:none}
+#cbox i[data-c=nw]{top:0;left:0;border-width:3px 0 0 3px;cursor:nwse-resize}
+#cbox i[data-c=ne]{top:0;right:0;border-width:3px 3px 0 0;cursor:nesw-resize}
+#cbox i[data-c=sw]{bottom:0;left:0;border-width:0 0 3px 3px;cursor:nesw-resize}
+#cbox i[data-c=se]{bottom:0;right:0;border-width:0 3px 3px 0;cursor:nwse-resize}
+#cprev{width:100%;max-width:480px;display:block;border-radius:4px;background:#000}
+.fsw.fs{position:fixed;inset:0;z-index:50;background:#000;display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.fsw.fs video,.fsw.fs img{width:100%;height:100%;max-height:none;max-width:none;object-fit:contain;background:#000;border-radius:0}
+.fsw.fs .fsx{display:grid;place-items:center;position:absolute;top:max(6px,env(safe-area-inset-top));right:max(6px,env(safe-area-inset-right));width:24px;height:24px;min-height:0;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;font-size:13px;font-weight:400;line-height:1;opacity:.55;z-index:2}
+#ow.fs #out{background:#000;border-radius:0;cursor:default}
+.fsw.fs .fsx:hover,.fsw.fs .fsx:focus-visible{opacity:1}
+.trim{padding:16px;display:grid;gap:10px}
+.trow{display:grid;grid-template-columns:4.2em minmax(0,1fr) 6.2em;gap:12px;align-items:center}
+.trow label{font-weight:600;font-size:15px}
+.nv{display:flex;align-items:center;justify-content:flex-end;gap:4px;white-space:nowrap;color:var(--mute)}
+.nv input{width:4.4em;height:40px;font:inherit;font-size:16px;font-weight:600;color:var(--ink);text-align:right;font-variant-numeric:tabular-nums;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:0 8px}
+.nv input:focus{border-color:var(--red);outline:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chips button{min-height:44px;padding:0 12px;font-weight:600;background:transparent;color:var(--ink);border:1px solid var(--line)}
+.chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.film{height:10px;border-radius:5px;background:var(--line);position:relative}
+.film i{position:absolute;top:0;bottom:0;background:var(--red);border-radius:5px}
+.meta{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--mute);font-size:14px}
+input[type=range]{width:100%;accent-color:var(--red);height:44px;margin:0}
+aside{display:flex;flex-direction:column;gap:16px}
+.ctl{display:grid;gap:6px}
+.ctl label{font-weight:600;font-size:15px;display:flex;justify-content:space-between;gap:8px}
+.ctl label output{font-weight:400;color:var(--mute);white-space:nowrap}
+select{font:inherit;font-size:16px;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--red)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{font:inherit;font-weight:700;min-height:48px;padding:0 20px;border-radius:4px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+button.alt{background:transparent;color:var(--ink)}
+button.go{background:var(--red);border-color:var(--red);color:#fff;font-size:18px;font-stretch:112%}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,select:focus-visible,input:focus-visible,#drop:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.sum{font-size:14px;color:var(--mute);margin:0}
+.sum b{color:var(--ink);font-variant-numeric:tabular-nums}
+.warn{color:var(--red);font-size:14px;margin:0}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--red);transition:width .15s}
+#res{margin-top:32px;border-top:2px solid var(--ink);padding-top:20px;display:none;gap:20px;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+@media(max-width:760px){#res{grid-template-columns:minmax(0,1fr)}}
+#res h2{margin:0 0 6px;font-size:28px;line-height:1.1;font-stretch:112%}
+#out{max-width:100%;display:block;background:repeating-conic-gradient(var(--panel) 0 25%,var(--bg) 0 50%) 0 0/20px 20px;border-radius:4px}
+.big{font-size:clamp(32px,5vw,44px);font-weight:800;font-stretch:112%;line-height:1;font-variant-numeric:tabular-nums}
+.hide{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="band">
+  <header>
+    <h1>MP4 <b>→</b> GIF</h1>
+    <p>Recorta un trozo de vídeo y conviértelo en GIF a su resolución original. Todo se hace en tu navegador: el vídeo no sale de tu dispositivo.</p>
+  </header>
+
+  <div class="grid">
+    <section class="stage">
+      <div id="drop" tabindex="0" role="button" aria-label="Elegir vídeo">
+        <div>
+          <svg viewBox="0 0 320 120" aria-hidden="true">
+            <rect x="0" y="10" width="320" height="100" rx="6" fill="currentColor" opacity=".9"/>
+            <g fill="var(--bg)">
+              <rect x="12" y="18" width="14" height="10" rx="2"/><rect x="52" y="18" width="14" height="10" rx="2"/><rect x="92" y="18" width="14" height="10" rx="2"/><rect x="132" y="18" width="14" height="10" rx="2"/><rect x="172" y="18" width="14" height="10" rx="2"/><rect x="212" y="18" width="14" height="10" rx="2"/><rect x="252" y="18" width="14" height="10" rx="2"/><rect x="292" y="18" width="14" height="10" rx="2"/>
+              <rect x="12" y="92" width="14" height="10" rx="2"/><rect x="52" y="92" width="14" height="10" rx="2"/><rect x="92" y="92" width="14" height="10" rx="2"/><rect x="132" y="92" width="14" height="10" rx="2"/><rect x="172" y="92" width="14" height="10" rx="2"/><rect x="212" y="92" width="14" height="10" rx="2"/><rect x="252" y="92" width="14" height="10" rx="2"/><rect x="292" y="92" width="14" height="10" rx="2"/>
+            </g>
+            <rect x="14" y="36" width="88" height="48" rx="3" fill="var(--panel)"/>
+            <rect x="116" y="36" width="88" height="48" rx="3" fill="#e4002b"/>
+            <rect x="218" y="36" width="88" height="48" rx="3" fill="var(--panel)"/>
+            <path d="M150 50 l22 10 -22 10z" fill="#fff"/>
+          </svg>
+          <strong>Suelta aquí tu vídeo</strong>
+          <span>o toca para elegir un MP4 (también vale MOV o WebM)</span>
+        </div>
+      </div>
+      <input type="file" id="file" accept="video/*" hidden>
+      <div id="vw" class="fsw"><video id="v" class="hide" playsinline muted controls preload="auto"></video><div id="crop" class="hide"><div id="cbox"><i data-c="nw"></i><i data-c="ne"></i><i data-c="sw"></i><i data-c="se"></i></div></div><button class="fsx" aria-label="Salir de pantalla completa">✕</button></div>
+      <div id="trim" class="trim hide">
+        <div class="film"><i id="seg"></i></div>
+        <div class="trow"><label for="ts">Inicio</label><input type="range" id="ts" min="0" step="0.05" value="0"><span class="nv"><input id="tso" inputmode="decimal" enterkeyhint="done" aria-label="Inicio en segundos" value="0"> s</span></div>
+        <div class="trow"><label for="te">Fin</label><input type="range" id="te" min="0" step="0.05" value="0"><span class="nv"><input id="teo" inputmode="decimal" enterkeyhint="done" aria-label="Fin en segundos" value="0"> s</span></div>
+        <div class="meta" style="align-items:center;justify-content:space-between"><span id="vinfo"></span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="alt" id="fsb" style="min-height:44px">Pantalla completa</button><button class="alt" id="other" style="min-height:44px">Cambiar vídeo</button></span></div>
+        <div id="cpw" class="hide" style="display:grid;gap:6px"><p class="sum">Así quedará la zona elegida</p><canvas id="cprev" width="480" height="270"></canvas></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="ctl"><label for="fmt">Formato</label>
+        <select id="fmt"><option value="gif" selected>GIF (máxima calidad posible en GIF)</option><option value="png">PNG animado (sin ninguna pérdida)</option></select></div>
+      <p class="sum" id="fmtnote"></p>
+      <div class="ctl"><label for="fpso" style="align-items:center">Fotogramas por segundo <span class="nv"><input id="fpso" inputmode="numeric" enterkeyhint="done" aria-label="Fotogramas por segundo" value="30"> fps</span></label><input type="range" id="fps" min="1" max="50" step="1" value="30" aria-label="Fotogramas por segundo"></div>
+      <div class="pair">
+        <div class="ctl"><label for="w">Ancho</label>
+          <select id="w"><option value="0" selected>Original</option><option value="1280">1280 px</option><option value="800">800 px</option><option value="640">640 px</option><option value="480">480 px</option></select></div>
+      </div>
+      <div class="ctl"><label for="sp" style="align-items:center">Velocidad <span class="nv"><input id="sp" inputmode="decimal" enterkeyhint="done" value="1"> ×</span></label>
+        <div class="chips" id="spc"><button data-v="0.5">0,5×</button><button data-v="0.67">0,67×</button><button data-v="1">1×</button><button data-v="1.5">1,5×</button><button data-v="2">2×</button></div></div>
+      <div class="ctl gifo"><label for="col">Colores por fotograma</label>
+        <select id="col"><option value="256" selected>256 (máxima calidad)</option><option value="128">128</option><option value="64">64</option><option value="32">32 (archivo más ligero)</option></select></div>
+      <label class="chk gifo"><input type="checkbox" id="dith" checked> Tramado (evita las bandas en degradados; recomendado)</label>
+      <label class="chk"><input type="checkbox" id="loop" checked> Repetir en bucle</label>
+      <label class="chk"><input type="checkbox" id="cropon"> Zoom: convertir solo una zona del vídeo</label>
+      <div id="cropctl" class="hide" style="display:grid;gap:8px">
+        <label class="chk"><input type="checkbox" id="lock" checked> Mantener la proporción del vídeo (el GIF sale al tamaño original)</label>
+        <p class="sum">Arrastra el recuadro sobre el vídeo para moverlo y sus esquinas para cambiar el tamaño. En ordenador, también con la rueda del ratón.</p>
+        <p class="sum" id="cinfo"></p>
+        <button class="alt" id="creset">Seleccionar todo el vídeo</button>
+      </div>
+      <p class="sum" id="sum">Elige un vídeo para empezar.</p>
+      <p class="warn hide" id="warn"></p>
+      <button class="go" id="go" disabled>Convertir a GIF</button>
+      <div id="prog" class="hide" style="display:grid;gap:8px">
+        <div class="bar"><i id="pb"></i></div>
+        <div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><span class="sum" id="pt">Preparando…</span><button class="alt" id="cancel" style="min-height:40px">Cancelar</button></div>
+      </div>
+    </aside>
+  </div>
+
+  <section id="res">
+    <div id="ow" class="fsw"><img id="out" alt="GIF generado" style="cursor:zoom-in"><button class="fsx" aria-label="Salir de pantalla completa">✕</button></div>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <h2 id="rtitle">Tu GIF está listo</h2>
+      <div class="big" id="rsize"></div>
+      <p class="sum" id="rinfo"></p>
+      <button id="dl">Descargar</button>
+      <button class="alt" id="fsr">Ver a pantalla completa</button>
+      <p class="sum hide" id="dlmsg"></p>
+      <button id="next">Convertir otro vídeo con estos ajustes</button>
+      <button class="alt" id="again">Ajustar y volver a convertir</button>
+    </div>
+  </section>
+</div>
+
+<script type="text/plain" id="wk">
+let W,H,O,first=true,out=[],n=0,seq=0,q=Promise.resolve();
+const KEY=(r,g,b)=>((r>>2)<<12)|((g>>2)<<6)|(b>>2);
+const ch=(k,a)=>a===0?k>>12:a===1?(k>>6)&63:k&63;
+const cen=v=>(v<<2)|2;
+const dist=(dr,dg,db)=>2*dr*dr+4*dg*dg+3*db*db;
+function quant(d,maxC){
+  const hist=new Uint32Array(1<<18);
+  for(let i=0;i<d.length;i+=4)hist[KEY(d[i],d[i+1],d[i+2])]++;
+  const keys=[];for(let k=0;k<(1<<18);k++)if(hist[k])keys.push(k);
+  const mk=(lo,hi)=>{const mn=[63,63,63],mx=[0,0,0];let c=0;for(let i=lo;i<hi;i++){const k=keys[i];c+=hist[k];for(let a=0;a<3;a++){const v=ch(k,a);if(v<mn[a])mn[a]=v;if(v>mx[a])mx[a]=v}}
+    const r=[mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]];const ax=r[0]>=r[1]&&r[0]>=r[2]?0:r[1]>=r[2]?1:2;return{lo,hi,c,ax,span:r[ax]}};
+  const boxes=[mk(0,keys.length)];
+  while(boxes.length<maxC){
+    let bi=-1,bs=0;
+    for(let i=0;i<boxes.length;i++){const b=boxes[i];if(b.hi-b.lo<2||b.span===0)continue;const s=b.c*b.span;if(s>bs){bs=s;bi=i}}
+    if(bi<0)break;
+    const b=boxes[bi];const seg=keys.slice(b.lo,b.hi).sort((x,y)=>ch(x,b.ax)-ch(y,b.ax));
+    for(let i=0;i<seg.length;i++)keys[b.lo+i]=seg[i];
+    let acc=0,m=b.lo;for(;m<b.hi-1;m++){acc+=hist[keys[m]];if(acc>=b.c/2)break}
+    m++;if(m>=b.hi)m=b.hi-1;
+    boxes.splice(bi,1,mk(b.lo,m),mk(m,b.hi));
+  }
+  const pal=[];
+  for(const b of boxes){let r=0,g=0,bl=0,c=0;for(let i=b.lo;i<b.hi;i++){const k=keys[i],h=hist[k];r+=cen(k>>12)*h;g+=cen((k>>6)&63)*h;bl+=cen(k&63)*h;c+=h}
+    pal.push(Math.round(r/c),Math.round(g/c),Math.round(bl/c))}
+  // refinamiento k-means sobre el histograma: acerca la paleta a los colores reales
+  const K=pal.length/3;
+  if(keys.length>K)for(let it=0;it<3;it++){
+    const s=new Float64Array(K*4);
+    for(const k of keys){const r=cen(k>>12),g=cen((k>>6)&63),b=cen(k&63),h=hist[k];let best=0,bd=1e12;
+      for(let j=0;j<K;j++){const dd=dist(pal[j*3]-r,pal[j*3+1]-g,pal[j*3+2]-b);if(dd<bd){bd=dd;best=j}}
+      s[best*4]+=r*h;s[best*4+1]+=g*h;s[best*4+2]+=b*h;s[best*4+3]+=h}
+    for(let j=0;j<K;j++){const c=s[j*4+3];if(c>0){pal[j*3]=Math.round(s[j*4]/c);pal[j*3+1]=Math.round(s[j*4+1]/c);pal[j*3+2]=Math.round(s[j*4+2]/c)}}
+  }
+  return pal;
+}
+function mapPx(d,pal,dither){
+  const nc=pal.length/3,N=W*H,idx=new Uint8Array(N),cache=new Int16Array(1<<18).fill(-1);
+  const near=(r,g,b)=>{const k=KEY(r,g,b);const c=cache[k];if(c>=0)return c;const r0=cen(k>>12),g0=cen((k>>6)&63),b0=cen(k&63);let best=0,bd=1e12;
+    for(let i=0;i<nc;i++){const dd=dist(pal[i*3]-r0,pal[i*3+1]-g0,pal[i*3+2]-b0);if(dd<bd){bd=dd;best=i}}cache[k]=best;return best};
+  if(!dither){for(let p=0,i=0;p<N;p++,i+=4)idx[p]=near(d[i],d[i+1],d[i+2]);return idx}
+  const e=new Float32Array(N*3);const cl=v=>v<0?0:v>255?255:Math.round(v);
+  const add=(p,er,eg,eb,f)=>{e[p*3]+=er*f;e[p*3+1]+=eg*f;e[p*3+2]+=eb*f};
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const p=y*W+x,i=p*4;const r=cl(d[i]+e[p*3]),g=cl(d[i+1]+e[p*3+1]),b=cl(d[i+2]+e[p*3+2]);
+    const q=near(r,g,b);idx[p]=q;const er=r-pal[q*3],eg=g-pal[q*3+1],eb=b-pal[q*3+2];
+    if(x+1<W)add(p+1,er,eg,eb,7/16);
+    if(y+1<H){if(x>0)add(p+W-1,er,eg,eb,3/16);add(p+W,er,eg,eb,5/16);if(x+1<W)add(p+W+1,er,eg,eb,1/16)}
+  }
+  return idx;
+}
+function lzw(idx,ms){
+  const o=[];let cur=0,bits=0;const clear=1<<ms,eoi=clear+1;let size=ms+1,next=eoi+1;const dict=new Map();
+  const put=c=>{cur|=c<<bits;bits+=size;while(bits>=8){o.push(cur&255);cur>>>=8;bits-=8}};
+  put(clear);let pre=idx[0];
+  for(let i=1;i<idx.length;i++){const k=idx[i],key=(pre<<8)|k,v=dict.get(key);
+    if(v!==undefined){pre=v;continue}
+    put(pre);
+    if(next===4096){put(clear);dict.clear();size=ms+1;next=eoi+1}
+    else{if(next>=(1<<size))size++;dict.set(key,next++)}
+    pre=k}
+  put(pre);put(eoi);if(bits>0)o.push(cur&255);
+  return o;
+}
+function gifFrame(d,delay){
+  const pal=quant(d,O.colors),nc=pal.length/3;let bs=1;while((1<<bs)<nc)bs++;
+  const idx=mapPx(d,pal,O.dither),b=[];
+  if(first){first=false;for(const c of 'GIF89a')b.push(c.charCodeAt(0));b.push(W&255,W>>8,H&255,H>>8,0x70,0,0);
+    if(O.loop){b.push(0x21,0xFF,11);for(const c of 'NETSCAPE2.0')b.push(c.charCodeAt(0));b.push(3,1,0,0,0)}}
+  b.push(0x21,0xF9,4,0x04,delay&255,delay>>8,0,0);
+  b.push(0x2C,0,0,0,0,W&255,W>>8,H&255,H>>8,0x80|(bs-1));
+  for(let i=0;i<(1<<bs);i++){if(i<nc)b.push(pal[i*3],pal[i*3+1],pal[i*3+2]);else b.push(0,0,0)}
+  const ms=Math.max(2,bs);b.push(ms);const data=lzw(idx,ms);
+  for(let i=0;i<data.length;i+=255){const l=Math.min(255,data.length-i);b.push(l);for(let j=0;j<l;j++)b.push(data[i+j])}
+  b.push(0);out.push(new Uint8Array(b));
+}
+// ---- PNG animado (APNG), sin pérdida ----
+const crcT=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;crcT[i]=c>>>0}
+function crc(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=crcT[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function chunk(type,data){const o=new Uint8Array(12+data.length),dv=new DataView(o.buffer);dv.setUint32(0,data.length);
+  for(let i=0;i<4;i++)o[4+i]=type.charCodeAt(i);o.set(data,8);dv.setUint32(8+data.length,crc(o.subarray(4,8+data.length)));return o}
+async function zlib(raw){const s=new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'));return new Uint8Array(await new Response(s).arrayBuffer())}
+function u32(dv,o,v){dv.setUint32(o,v)}
+async function pngFrame(d){
+  const rl=W*3+1,raw=new Uint8Array(H*rl);
+  for(let y=0;y<H;y++){const o=y*rl;raw[o]=4;
+    for(let x=0;x<W;x++)for(let c=0;c<3;c++){const v=d[(y*W+x)*4+c];
+      const a=x>0?d[(y*W+x-1)*4+c]:0,b=y>0?d[((y-1)*W+x)*4+c]:0,cc=x>0&&y>0?d[((y-1)*W+x-1)*4+c]:0;
+      const p=a+b-cc,pa=Math.abs(p-a),pb=Math.abs(p-b),pc=Math.abs(p-cc);
+      const pr=pa<=pb&&pa<=pc?a:pb<=pc?b:cc;raw[o+1+x*3+c]=(v-pr)&255}}
+  const z=await zlib(raw);
+  if(first){first=false;out.push(new Uint8Array([137,80,78,71,13,10,26,10]));
+    const ih=new Uint8Array(13),dv=new DataView(ih.buffer);u32(dv,0,W);u32(dv,4,H);ih.set([8,2,0,0,0],8);out.push(chunk('IHDR',ih));
+    const ac=new Uint8Array(8),da=new DataView(ac.buffer);u32(da,0,O.count);u32(da,4,O.loop?0:1);out.push(chunk('acTL',ac))}
+  const fc=new Uint8Array(26),df=new DataView(fc.buffer);u32(df,0,seq++);u32(df,4,W);u32(df,8,H);u32(df,12,0);u32(df,16,0);
+  df.setUint16(20,100);df.setUint16(22,Math.max(1,Math.round(O.fe*100)));fc[24]=0;fc[25]=0;out.push(chunk('fcTL',fc));
+  if(n===0)out.push(chunk('IDAT',z));
+  else{const fd=new Uint8Array(4+z.length);new DataView(fd.buffer).setUint32(0,seq++);fd.set(z,4);out.push(chunk('fdAT',fd))}
+}
+async function handle(m){
+  if(m.t==='init'){W=m.W;H=m.H;O=m;first=true;out=[];n=0;seq=0}
+  else if(m.t==='f'){const d=new Uint8ClampedArray(m.buf);if(O.fmt==='png')await pngFrame(d);else gifFrame(d,m.delay);postMessage({t:'p',n:++n})}
+  else if(m.t==='end'){out.push(O.fmt==='png'?chunk('IEND',new Uint8Array(0)):new Uint8Array([0x3B]));postMessage({t:'done',parts:out})}
+}
+onmessage=e=>{const m=e.data;q=q.then(()=>handle(m)).catch(err=>postMessage({t:'err',msg:String(err)}))};
+</script>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const v=$('v'),drop=$('drop'),file=$('file'),ts=$('ts'),te=$('te'),fps=$('fps'),go=$('go');
+let dur=0,url=null,gifUrl=null,gifBlob=null,busy=false,cancel=false,worker=null,dl=null;
+const NOTE={gif:'El GIF solo admite 256 colores por fotograma. Con paleta propia en cada fotograma y tramado, la diferencia apenas se nota, pero no es cero.',png:'Cada fotograma se guarda píxel a píxel, idéntico al vídeo. Se ve en cualquier navegador moderno, WhatsApp y Telegram lo tratan como imagen fija.'};
+const num=x=>parseFloat(String(x).replace(',','.'));
+const nf=x=>(Math.round(x*100)/100).toString().replace('.',',');
+const setv=(el,val)=>{if(document.activeElement!==el)el.value=val};
+const spd=()=>{const x=num($('sp').value);return isFinite(x)&&x>0?Math.min(10,Math.max(0.1,x)):1};
+const fmt=s=>s.toFixed(1).replace('.',',')+' s';
+const kb=b=>b>1048576?(b/1048576).toFixed(1).replace('.',',')+' MB':Math.round(b/1024)+' KB';
+// ---- Zoom: zona del vídeo (coordenadas 0–1 respecto al fotograma) ----
+let crop={x:0,y:0,w:1,h:1},cdrag=null;const MIN=0.05;
+const cropOn=()=>$('cropon').checked;
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+function layoutCrop(){
+  const vr=v.getBoundingClientRect(),wr=$('vw').getBoundingClientRect(),A=(v.videoWidth||16)/(v.videoHeight||9);
+  let dw=vr.width,dh=vr.height;if(dw/dh>A)dw=dh*A;else dh=dw/A;
+  const o=$('crop').style;o.left=(vr.left-wr.left+(vr.width-dw)/2)+'px';o.top=(vr.top-wr.top+(vr.height-dh)/2)+'px';o.width=dw+'px';o.height=dh+'px';
+  const b=$('cbox').style;b.left=crop.x*100+'%';b.top=crop.y*100+'%';b.width=crop.w*100+'%';b.height=crop.h*100+'%';
+}
+function drawPrev(){
+  const c=$('cprev'),[W,H,sx,sy,sw,sh]=dims(),cw=Math.round(Math.min(480,c.parentElement.clientWidth||480)*(devicePixelRatio||1)),ch=Math.max(1,Math.round(cw*H/W));
+  if(c.width!==cw||c.height!==ch){c.width=cw;c.height=ch}
+  const g=c.getContext('2d');g.imageSmoothingQuality='high';try{g.drawImage(v,sx,sy,sw,sh,0,0,cw,ch)}catch(e){}
+}
+function fixCrop(){
+  let{x,y,w,h}=crop;
+  if($('lock').checked){const s=clamp(Math.min(w,h),MIN,1);const cx0=x+w/2,cy0=y+h/2;w=h=s;x=cx0-s/2;y=cy0-s/2}
+  w=clamp(w,MIN,1);h=clamp(h,MIN,1);x=clamp(x,0,1-w);y=clamp(y,0,1-h);crop={x,y,w,h};
+}
+function cropChanged(){fixCrop();if(dur){layoutCrop();drawPrev()}upd()}
+function cropUI(){
+  const on=cropOn();$('crop').classList.toggle('hide',!on);$('cropctl').classList.toggle('hide',!on);$('cpw').classList.toggle('hide',!on);
+  v.controls=!on&&!busy;cropChanged();
+}
+$('cropon').addEventListener('change',()=>{cropUI();if(cropOn())startPreview()});
+$('lock').addEventListener('change',cropChanged);
+$('creset').onclick=()=>{crop={x:0,y:0,w:1,h:1};cropChanged()};
+const cbox=$('cbox');
+cbox.addEventListener('pointerdown',e=>{e.preventDefault();cdrag={c:e.target.dataset.c||'move',sx:e.clientX,sy:e.clientY,r:$('crop').getBoundingClientRect(),o:{...crop}};try{cbox.setPointerCapture(e.pointerId)}catch(_){}});
+cbox.addEventListener('pointermove',e=>{
+  if(!cdrag)return;const d=cdrag,dx=(e.clientX-d.sx)/d.r.width,dy=(e.clientY-d.sy)/d.r.height;let{x,y,w,h}=d.o;
+  if(d.c==='move'){x=clamp(x+dx,0,1-w);y=clamp(y+dy,0,1-h)}
+  else{
+    const W_=d.c.includes('w'),N_=d.c.includes('n'),ax=W_?x+w:x,ay=N_?y+h:y,maxW=W_?ax:1-ax,maxH=N_?ay:1-ay;
+    let nw=W_?w-dx:w+dx,nh=N_?h-dy:h+dy;
+    if($('lock').checked){const s=clamp(Math.max(nw,nh),MIN,Math.min(maxW,maxH));nw=nh=s}
+    else{nw=clamp(nw,MIN,maxW);nh=clamp(nh,MIN,maxH)}
+    x=W_?ax-nw:ax;y=N_?ay-nh:ay;w=nw;h=nh;
+  }
+  crop={x,y,w,h};layoutCrop();drawPrev();upd();
+});
+['pointerup','pointercancel'].forEach(t=>cbox.addEventListener(t,()=>{cdrag=null}));
+cbox.addEventListener('wheel',e=>{e.preventDefault();const f=e.deltaY>0?1.08:1/1.08,cx0=crop.x+crop.w/2,cy0=crop.y+crop.h/2;
+  const w=clamp(crop.w*f,MIN,1),h=clamp(crop.h*f,MIN,1);crop={x:cx0-w/2,y:cy0-h/2,w,h};cropChanged()},{passive:false});
+
+(async()=>{try{if(window.claude&&window.claude.use)dl=await window.claude.use('downloads')}catch(e){dl=null}})();
+
+function load(f){
+  if(!f||!f.type.startsWith('video/')&&!/\.(mp4|mov|m4v|webm)$/i.test(f.name)){$('sum').textContent='Ese archivo no parece un vídeo.';return}
+  if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);
+  v.src=url;v.currentTime=0;v.dataset.name=f.name.replace(/\.[^.]+$/,'')||'video';
+  $('sum').textContent='Cargando vídeo…';
+}
+v.addEventListener('loadedmetadata',()=>{
+  const prev=dur>0,pa=+ts.value,pb=+te.value;
+  dur=v.duration;if(!isFinite(dur)||!dur){$('sum').textContent='No se pudo leer la duración del vídeo.';return}
+  $('res').style.display='none';
+  drop.classList.add('hide');v.classList.remove('hide');$('trim').classList.remove('hide');
+  ts.max=te.max=dur.toFixed(2);
+  if(prev){const a=Math.min(pa,Math.max(0,dur-0.1));let b=Math.min(pb,dur);if(b-a<0.1)b=Math.min(dur,a+0.1);ts.value=a;te.value=b}
+  else{ts.value=0;te.value=Math.min(dur,6).toFixed(2)}
+  $('vinfo').textContent=`${v.videoWidth}×${v.videoHeight} px · ${fmt(dur)}`;
+  go.disabled=false;upd();startPreview();
+});
+v.addEventListener('error',()=>{$('sum').textContent='Tu navegador no puede abrir este vídeo. Prueba con un MP4 en H.264.'});
+
+drop.onclick=()=>file.click();
+drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();file.click()}};
+file.onchange=()=>{load(file.files[0]);file.value=''};
+$('other').onclick=e=>{e.preventDefault();if(!busy)file.click()};
+$('next').onclick=()=>{if(!busy)file.click()};
+['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
+document.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f&&!busy)load(f)});
+
+function dims(){
+  const want=+$('w').value,vw=v.videoWidth||1,vh=v.videoHeight||1,c=cropOn()?crop:{x:0,y:0,w:1,h:1};
+  const sw=c.w*vw,sh=c.h*vh;
+  const W=Math.max(16,Math.min(want||vw,vw)),H=Math.max(16,Math.round(W*sh/sw));return[W,H,c.x*vw,c.y*vh,sw,sh];
+}
+function upd(){
+  let a=+ts.value,b=+te.value;
+  setv($('tso'),nf(a));setv($('teo'),nf(b));setv($('fpso'),fps.value);
+  document.querySelectorAll('#spc button').forEach(x=>x.classList.toggle('on',Math.abs(+x.dataset.v-spd())<0.001));
+  if(!dur)return;
+  $('seg').style.left=(a/dur*100)+'%';$('seg').style.width=(Math.max(0,b-a)/dur*100)+'%';
+  const n=Math.max(0,Math.floor((b-a)*fps.value)),[W,H]=dims(),sp=spd();
+  $('sum').innerHTML=`<b>${n}</b> fotogramas · <b>${W}×${H}</b> px · el GIF dura <b>${fmt((b-a)/sp)}</b>`;
+  if(cropOn()){const[,,,,sw,sh]=dims(),z=W/sw;$('cinfo').innerHTML=`Zona <b>${Math.round(sw)}×${Math.round(sh)}</b> px → GIF <b>${W}×${H}</b> px`+(z>1.01?` (ampliada ×${nf(z)}). Al ampliar no se gana detalle: los píxeles se interpolan.`:'')}
+  const w=$('warn');let msg='';
+  if(b-a<0.1)msg='El final tiene que ir después del inicio.';
+  else if(n*W*H>4e8)msg='Es mucho trabajo: tardará varios minutos y el archivo será muy grande. Si el navegador se queda sin memoria, acorta el tramo.';
+  else if(fps.value*sp>50)msg='Más de 50 fotogramas por segundo efectivos: muchos visores no lo reproducen a esa velocidad.';
+  w.textContent=msg;w.classList.toggle('hide',!msg);go.disabled=busy||b-a<0.1;
+  try{v.playbackRate=$('loop').checked?spd():1}catch(e){}
+}
+ts.oninput=()=>{if(+ts.value>+te.value-0.1)ts.value=Math.max(0,+te.value-0.1);v.currentTime=+ts.value;upd()};
+te.oninput=()=>{if(+te.value<+ts.value+0.1)te.value=Math.min(dur,+ts.value+0.1);v.currentTime=endPos();upd()};
+$('fmt').addEventListener('input',()=>{const g=$('fmt').value==='gif';document.querySelectorAll('.gifo').forEach(x=>x.classList.toggle('hide',!g));$('fmtnote').textContent=NOTE[$('fmt').value]});
+if(typeof CompressionStream==='undefined'){$('fmt').options[1].disabled=true}
+$('fmtnote').textContent=NOTE.gif;
+['fps','w','sp','col'].forEach(id=>$(id).addEventListener('input',upd));
+
+// Previsualización: con «Repetir en bucle» marcado, el vídeo se repite entre Inicio y Fin a la velocidad elegida
+const looping=()=>$('loop').checked&&!busy&&dur>0;
+const endPos=()=>looping()&&!v.paused?Math.max(+ts.value,+te.value-1):+te.value;
+function startPreview(){if(!looping())return;v.playbackRate=spd();v.currentTime=+ts.value;v.play().catch(()=>{})}
+(function tick(){
+  if(looping()&&!v.paused&&!v.seeking){const a=+ts.value,b=+te.value;if(v.currentTime>=b||v.currentTime<a-0.05)v.currentTime=a}
+  if(cropOn()&&dur){layoutCrop();drawPrev()}
+  requestAnimationFrame(tick)})();
+v.addEventListener('ended',()=>{if(looping()){v.currentTime=+ts.value;v.play().catch(()=>{})}});
+$('loop').addEventListener('change',()=>{if($('loop').checked)startPreview();else{v.playbackRate=1}});
+// Pantalla completa (vídeo y resultado): la del navegador si se permite; si no, ocupa toda la ventana
+let fsCur=null;
+const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+async function enterFs(w){
+  fsCur=w;w.classList.add('fs');document.body.style.overflow='hidden';
+  try{if(w.requestFullscreen)await w.requestFullscreen();else if(w.webkitRequestFullscreen)w.webkitRequestFullscreen();else if(w.id==='vw'&&v.webkitEnterFullscreen){exitFs();v.webkitEnterFullscreen()}}catch(e){}
+}
+function exitFs(){
+  if(fsCur){fsCur.classList.remove('fs');fsCur=null}document.body.style.overflow='';
+  if(fsEl()){try{(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}}
+}
+$('fsb').onclick=()=>{if(dur)enterFs($('vw'))};
+$('fsr').onclick=()=>{if(gifUrl)enterFs($('ow'))};
+document.querySelectorAll('.fsx').forEach(b=>b.onclick=exitFs);
+$('out').onclick=()=>{if(!fsCur&&gifUrl)enterFs($('ow'))};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&fsCur&&!fsEl())exitFs()});
+['fullscreenchange','webkitfullscreenchange'].forEach(t=>document.addEventListener(t,()=>{if(!fsEl()&&fsCur)exitFs()}));
+const seek=t=>new Promise(r=>{let done=false;const f=()=>{if(done)return;done=true;v.removeEventListener('seeked',f);r()};
+  v.addEventListener('seeked',f);setTimeout(f,4000);v.currentTime=t});
+
+async function convert(){
+  busy=true;cancel=false;go.disabled=true;v.pause();v.controls=false;
+  $('prog').classList.remove('hide');$('res').style.display='none';$('pb').style.width='0';
+  const a=+ts.value,b=+te.value,f=+fps.value,sp=spd(),[W,H,sx,sy,sw,sh]=dims();
+  const times=[];for(let t=a;t<b-1e-6;t+=1/f)times.push(t);
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d',{willReadFrequently:true});cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';
+  const blobUrl=URL.createObjectURL(new Blob([$('wk').textContent],{type:'text/javascript'}));
+  worker=new Worker(blobUrl);URL.revokeObjectURL(blobUrl);
+  let encoded=0,waiters=[];
+  const result=new Promise((res,rej)=>{
+    worker.onmessage=e=>{const m=e.data;
+      if(m.t==='err')rej(m.msg);else if(m.t==='p'){encoded=m.n;$('pb').style.width=(encoded/times.length*100)+'%';$('pt').textContent=`Fotograma ${encoded} de ${times.length}`;waiters.splice(0).forEach(w=>w())}
+      else if(m.t==='done')res(m.parts)};
+    worker.onerror=ev=>rej(ev);
+  });
+  const fm=$('fmt').value;worker.postMessage({t:'init',W,H,fmt:fm,count:times.length,fe:f*sp,colors:+$('col').value,dither:$('dith').checked,loop:$('loop').checked});
+  let acc=0,sent=0;
+  try{
+    for(let i=0;i<times.length;i++){
+      if(cancel)throw 'cancel';
+      while(i-encoded>6)await new Promise(r=>waiters.push(r));
+      if(cancel)throw 'cancel';
+      await seek(times[i]);
+      cx.drawImage(v,sx,sy,sw,sh,0,0,W,H);const im=cx.getImageData(0,0,W,H);
+      acc+=100/(f*sp);let d=Math.round(acc)-sent;if(d<2)d=2;sent+=d;
+      worker.postMessage({t:'f',buf:im.data.buffer,delay:d},[im.data.buffer]);
+    }
+    worker.postMessage({t:'end'});
+    const parts=await Promise.race([result,new Promise((_,rj)=>{const c=setInterval(()=>{if(cancel){clearInterval(c);rj('cancel')}},200);result.finally(()=>clearInterval(c))})]);
+    if(gifUrl)URL.revokeObjectURL(gifUrl);
+    gifBlob=new Blob(parts,{type:fm==='png'?'image/png':'image/gif'});gifBlob.ext=fm;$('rtitle').textContent=fm==='png'?'Tu PNG animado está listo':'Tu GIF está listo';$('dl').textContent=fm==='png'?'Descargar PNG animado':'Descargar GIF';gifUrl=URL.createObjectURL(gifBlob);
+    $('out').src=gifUrl;$('rsize').textContent=kb(gifBlob.size);
+    $('rinfo').textContent=`${times.length} fotogramas · ${W}×${H} px · ${fmt((b-a)/sp)}${$('loop').checked?' · en bucle':''}`;
+    $('dlmsg').classList.add('hide');
+    $('res').style.display='grid';$('res').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});
+  }catch(err){
+    $('pt').textContent=err==='cancel'?'Cancelado.':'Algo falló al convertir. Prueba con menos fotogramas o menor ancho.';
+  }finally{
+    worker.terminate();worker=null;busy=false;v.controls=!cropOn();startPreview();
+    if(!cancel&&$('res').style.display==='grid')$('prog').classList.add('hide');
+    upd();
+  }
+}
+function commit(el){
+  const x=num(el.value);
+  if(el.id==='fpso'){if(isFinite(x))fps.value=Math.min(50,Math.max(1,Math.round(x)))}
+  else if(el.id==='sp'){el.value=nf(spd())}
+  else if(isFinite(x)&&dur){
+    if(el.id==='tso'){ts.value=Math.min(Math.max(0,x),Math.max(0,+te.value-0.1));v.currentTime=+ts.value}
+    else{te.value=Math.max(Math.min(dur,x),Math.min(dur,+ts.value+0.1));v.currentTime=endPos()}
+  }
+  el.blur();upd();
+}
+['tso','teo','fpso','sp'].forEach(id=>{const el=$(id);
+  el.addEventListener('focus',()=>el.select());
+  el.addEventListener('change',()=>commit(el));
+  el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();commit(el)}else if(e.key==='Escape'){el.blur();upd()}});
+  el.addEventListener('blur',()=>setTimeout(upd,0));
+});
+document.querySelectorAll('#spc button').forEach(b=>b.onclick=()=>{$('sp').value=nf(+b.dataset.v);upd()});
+go.onclick=convert;
+$('cancel').onclick=()=>{cancel=true;$('prog').classList.add('hide')};
+$('again').onclick=()=>window.scrollTo({top:0,behavior:'smooth'});
+$('dl').onclick=async()=>{
+  if(!gifBlob)return;const m=$('dlmsg');
+  if(!dl){const a=document.createElement('a');a.href=gifUrl;a.download=(v.dataset.name||'video')+'.'+gifBlob.ext;document.body.appendChild(a);a.click();a.remove();
+    m.textContent='Si no se ha descargado, mantén pulsada la imagen (o clic derecho → Guardar imagen).';m.classList.remove('hide');return}
+  try{await dl.save({filename:(v.dataset.name||'video')+'.'+gifBlob.ext,data:gifBlob});m.textContent='Archivo guardado.'}
+  catch(e){const c=e&&e.code;m.textContent=c==='declined'?'Descarga cancelada.':c==='rate_limited'?'Espera un momento y vuelve a intentarlo.':c==='host_unavailable'?'Esta app no puede guardar archivos: abre la página en un navegador, o mantén pulsado el GIF.':'No se pudo descargar. Mantén pulsado el GIF para guardarlo.'}
+  m.classList.remove('hide');
+};
+upd();
+}
+</script>
+</body>
+</html>
