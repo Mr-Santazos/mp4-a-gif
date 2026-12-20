@@ -376,10 +376,29 @@ cbox.addEventListener('wheel',e=>{e.preventDefault();const f=e.deltaY>0?1.08:1/1
 const FULL={x:0,y:0,w:1,h:1};
 const isVid=f=>f&&(/^video\//.test(f.type)||/\.(mp4|mov|m4v|webm|mkv)$/i.test(f.name));
 const outName=()=>clips.length?clips[0].name+(clips.length>1?'-unido':''):'video';
+const HIDE='position:fixed;left:-10px;top:0;width:2px;height:2px;opacity:.01;pointer-events:none';
+// Momento del último fotograma real: en muchos vídeos de móvil el audio dura un poco más que la imagen
+function frameAt(e,t){return new Promise(r=>{
+  if(!e.requestVideoFrameCallback)return r(null);
+  let mt=null,sk=false;const fin=()=>{clearTimeout(to);r(mt)},to=setTimeout(fin,1500);
+  e.requestVideoFrameCallback((n,m)=>{mt=m.mediaTime;if(sk)fin()});
+  e.addEventListener('seeked',()=>{sk=true;if(mt!==null)fin()},{once:true});
+  e.currentTime=t})}
+async function lastFrameTime(e){
+  // primero justo al final; si el navegador no responde ahí, un poco antes (y se deja ese margen)
+  for(const back of[0.001,0.05,0.25]){const tg=Math.max(0,e.duration-back),t=await frameAt(e,tg);
+    if(t!==null&&t>=tg-0.5)return back>0.001&&t>tg-0.1?Math.min(e.duration,t+back):t}
+  return null}
 function probe(f){return new Promise(res=>{
-  const e=document.createElement('video'),u=URL.createObjectURL(f);e.preload='metadata';e.muted=true;
-  const done=ok=>{e.onloadedmetadata=e.onerror=null;if(ok)res({file:f,url:u,name:f.name.replace(/\.[^.]+$/,'')||'video',dur:e.duration,vw:e.videoWidth,vh:e.videoHeight});else{URL.revokeObjectURL(u);res(null)}};
-  e.onloadedmetadata=()=>done(isFinite(e.duration)&&e.duration>0&&e.videoWidth>0);e.onerror=()=>done(false);e.src=u})}
+  const e=document.createElement('video'),u=URL.createObjectURL(f);e.preload='auto';e.muted=true;e.playsInline=true;e.style.cssText=HIDE;document.body.appendChild(e);
+  const out=c=>{e.onloadedmetadata=e.onerror=null;e.removeAttribute('src');e.load();e.remove();if(!c)URL.revokeObjectURL(u);res(c)};
+  e.onerror=()=>out(null);
+  e.onloadedmetadata=async()=>{
+    if(!(isFinite(e.duration)&&e.duration>0&&e.videoWidth>0))return out(null);
+    const c={file:f,url:u,name:f.name.replace(/\.[^.]+$/,'')||'video',dur:e.duration,vw:e.videoWidth,vh:e.videoHeight,vend:e.duration};
+    try{const t=await lastFrameTime(e);if(t!==null){c.vend=Math.min(e.duration,t);c.vok=true}}catch(_){}
+    out(c)};
+  e.src=u})}
 async function addFiles(list,replace){
   const fs=[...list].filter(isVid);if(!fs.length){$('sum').textContent='Ese archivo no parece un vídeo.';return}
   $('sum').textContent=fs.length>1?'Cargando vídeos…':'Cargando vídeo…';
@@ -445,9 +464,9 @@ function paint(cx,src,clip,W,H){
 }
 function plan(fm){
   const f=+fps.value,sp=spd();
-  return clips.map(c=>{const t=[];
-    if(fm==='mp4'){const n=Math.max(1,Math.floor((c.b-c.a)/sp*f+1e-9)),st=sp/f;for(let i=0;i<n;i++)t.push(Math.min(c.a+(i+0.5)*st,c.b-0.001))}
-    else for(let k=0;c.a+k/f<c.b-1e-6;k++)t.push(Math.min(c.a+(k+0.5)/f,c.b-0.001));
+  return clips.map(c=>{const t=[],st=fm==='mp4'?sp/f:1/f,e=Math.max(c.a+st,Math.min(c.b,(c.vend||c.dur)+st));
+    if(fm==='mp4'){const n=Math.max(1,Math.floor((e-c.a)/sp*f+1e-9));for(let i=0;i<n;i++)t.push(Math.min(c.a+(i+0.5)*st,e-0.001))}
+    else for(let k=0;c.a+k/f<e-1e-6;k++)t.push(Math.min(c.a+(k+0.5)/f,e-0.001));
     return{c,t}});
 }
 document.querySelectorAll('#rotc button').forEach(b=>b.onclick=()=>{$('rotc').dataset.r=b.dataset.r;document.querySelectorAll('#rotc button').forEach(x=>x.classList.toggle('on',x===b));cropUI()});
@@ -458,7 +477,7 @@ function upd(){
   if(!dur||active<0)return;
   if(ready&&clips[active]){clips[active].a=a;clips[active].b=b;rangeText()}
   $('seg').style.left=(a/dur*100)+'%';$('seg').style.width=(Math.max(0,b-a)/dur*100)+'%';
-  const fm=$('fmt').value,sp=spd(),n=plan(fm).reduce((s,p)=>s+p.t.length,0),{W,H,sw}=outDims(),tot=clips.reduce((s,c)=>s+c.b-c.a,0);
+  const fm=$('fmt').value,sp=spd(),n=plan(fm).reduce((s,p)=>s+p.t.length,0),{W,H,sw}=outDims(),tot=fm==='mp4'?n/fps.value*sp:n/fps.value;
   $('sum').innerHTML=(clips.length>1?`<b>${clips.length}</b> vídeos unidos · `:'')+`<b>${n}</b> fotogramas · <b>${W}×${H}</b> px · dura <b>${fmt(tot/sp)}</b>`;go.textContent=GOTXT[fm];
   if(cropOn()){const z=(rot()%180?H:W)/sw;$('cinfo').innerHTML=`Zona <b>${Math.round(sw)}×${Math.round(outDims().sh)}</b> px → salida <b>${W}×${H}</b> px`+(z>1.01?` (ampliada ×${nf(z)}). Al ampliar no se gana detalle: los píxeles se interpolan.`:'')}
   const w=$('warn');let msg='';
@@ -507,18 +526,28 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&fsCur&&!fsEl())exit
 ['fullscreenchange','webkitfullscreenchange'].forEach(t=>document.addEventListener(t,()=>{if(!fsEl()&&fsCur)exitFs()}));
 // Vídeo auxiliar (fuera de la vista) para sacar los fotogramas sin tocar la previsualización
 const vx=document.createElement('video');vx.muted=true;vx.playsInline=true;vx.preload='auto';vx.setAttribute('aria-hidden','true');
-vx.style.cssText='position:fixed;left:-10px;top:0;width:2px;height:2px;opacity:0;pointer-events:none';document.body.appendChild(vx);
+vx.style.cssText=HIDE;document.body.appendChild(vx);
+async function checkEnds(){
+  for(const c of clips)if(!c.vok){try{await useClip(c);const t=await lastFrameTime(vx);if(t!==null){c.vend=Math.min(c.dur,t);c.vok=true}}catch(_){}}
+}
 function useClip(c){return new Promise((res,rej)=>{
   if(vx.dataset.u===c.url&&vx.readyState>=2)return res();
   const ok=()=>{cl();res()},er=()=>{cl();rej('load')},cl=()=>{vx.removeEventListener('loadeddata',ok);vx.removeEventListener('error',er)};
   vx.addEventListener('loadeddata',ok);vx.addEventListener('error',er);vx.dataset.u=c.url;vx.src=c.url;vx.load()})}
-const seek=t=>new Promise(r=>{let done=false;const f=()=>{if(done)return;done=true;vx.removeEventListener('seeked',f);r()};
-  vx.addEventListener('seeked',f);setTimeout(f,4000);vx.currentTime=t});
+// Saltar a un momento y esperar a que ese fotograma esté de verdad listo para dibujar
+// ('seeked' a veces llega antes de que el fotograma nuevo esté disponible y se dibujaría el anterior)
+let vfcMiss=0;
+const seek=t=>new Promise(r=>{
+  const useV=!!vx.requestVideoFrameCallback&&vfcMiss<4;let done=false,sk=false,fr=!useV,wait=null;
+  const fin=()=>{if(done)return;done=true;clearTimeout(to);clearTimeout(wait);vx.removeEventListener('seeked',onS);r()};
+  const onS=()=>{sk=true;if(fr)return fin();wait=setTimeout(()=>{vfcMiss++;fin()},150)};
+  if(useV)vx.requestVideoFrameCallback(()=>{fr=true;vfcMiss=0;if(sk)fin()});
+  vx.addEventListener('seeked',onS);const to=setTimeout(fin,4000);vx.currentTime=t});
 
 async function convertImg(){
-  busy=true;cancel=false;go.disabled=true;v.pause();v.controls=false;
-  $('prog').classList.remove('hide');$('res').style.display='none';$('pb').style.width='0';$('pt').textContent='Preparando…';
-  const fm=$('fmt').value,f=+fps.value,sp=spd(),{W,H}=outDims(),P=plan(fm),total=P.reduce((s,p)=>s+p.t.length,0),tot=clips.reduce((s,c)=>s+c.b-c.a,0);
+  busy=true;vfcMiss=0;cancel=false;go.disabled=true;v.pause();v.controls=false;
+  $('prog').classList.remove('hide');$('res').style.display='none';$('pb').style.width='0';$('pt').textContent='Preparando…';await checkEnds();
+  const fm=$('fmt').value,f=+fps.value,sp=spd(),{W,H}=outDims(),P=plan(fm),total=P.reduce((s,p)=>s+p.t.length,0),tot=total/f;
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d',{willReadFrequently:true});cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';
   const blobUrl=URL.createObjectURL(new Blob([$('wk').textContent],{type:'text/javascript'}));
   worker=new Worker(blobUrl);URL.revokeObjectURL(blobUrl);
@@ -598,9 +627,10 @@ async function clipAudio(c,sp,len){
   return oc.startRendering();
 }
 async function convertMp4(){
-  busy=true;cancel=false;go.disabled=true;v.pause();v.controls=false;
+  busy=true;vfcMiss=0;cancel=false;go.disabled=true;v.pause();v.controls=false;
   $('prog').classList.remove('hide');$('res').style.display='none';$('pb').style.width='0';$('pt').textContent='Preparando…';
-  const f=+fps.value,sp=spd(),{W,H}=outDims(),P=plan('mp4'),total=P.reduce((s,p)=>s+p.t.length,0),tot=clips.reduce((s,c)=>s+c.b-c.a,0);
+  await checkEnds();
+  const f=+fps.value,sp=spd(),{W,H}=outDims(),P=plan('mp4'),total=P.reduce((s,p)=>s+p.t.length,0),tot=total/f*sp;
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d');cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';
   let venc=null,aenc=null,err=null,withAudio=false;
   try{
