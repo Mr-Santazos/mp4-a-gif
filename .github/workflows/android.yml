@@ -62,7 +62,7 @@ jobs:
 
       - name: Compilar
         working-directory: android
-        run: ./gradlew --no-daemon assembleRelease lintVitalRelease
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease lintVitalRelease
 
       - name: Publicar
         if: steps.version.outputs.publish

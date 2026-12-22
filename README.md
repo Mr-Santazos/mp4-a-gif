@@ -32,6 +32,8 @@ La carpeta `android/` contiene una app con la misma página dentro, que además 
 
 - Pega el enlace en la app, o usa Compartir → «MP4 a GIF» desde YouTube, el navegador u otra app.
 - Si el vídeo tiene varias resoluciones, o la página varios vídeos, se elige cuál traer. Lo mismo ocurre al usar el servidor.
+- «Abrir la página» muestra la web dentro de la app. Sirve para los vídeos que solo se cargan al pulsar «play» (la app detecta el archivo que pide el reproductor) y para las webs que exigen iniciar sesión, como Instagram o X.
+- Las sesiones iniciadas ahí se quedan en el móvil y se usan también con los enlaces pegados. Se borran con «Cerrar esas sesiones», al final de la página.
 - «Buscar actualizaciones», al final de la página, instala la última versión publicada en [Releases](https://github.com/mr-santazos/mp4-a-gif/releases) sin desinstalar nada.
 - Los resultados se guardan en la galería, en la carpeta «MP4 a GIF».
 - Si una web cambia y la extracción falla, la app descarga la última versión de yt-dlp y lo reintenta.
@@ -43,9 +45,11 @@ cd android
 SIGNING_PROPERTIES=/ruta/signing.properties ./gradlew assembleRelease
 ```
 
-Pruebas en un dispositivo o emulador: `./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.url=https://…` (el enlace de un vídeo).
+Pruebas sin dispositivo: `./gradlew testDebugUnitTest`. Pruebas en un dispositivo o emulador: `./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.url=https://…` (el enlace de un vídeo).
 
 Los APK quedan en `android/app/build/outputs/apk/release/`. Android solo deja actualizar la app si se firma siempre con la misma clave, que no está en el repositorio. Para publicar una versión, sube `versionCode` y `versionName` en `android/app/build.gradle.kts`: al fusionar en `main`, `.github/workflows/android.yml` compila, firma y publica los APK en Releases, donde los busca la app. La clave está en el secreto `ANDROID_SIGNING` del repositorio.
+
+Límites de la app: no puede traer vídeos con DRM ni directos, y Google no permite iniciar sesión dentro de otras apps. Instagram y X pueden limitar una cuenta si detectan muchas descargas seguidas.
 
 youtubedl-android tiene licencia GPL-3.0, que se aplica también al APK que se distribuya.
 
@@ -81,7 +85,7 @@ El servidor no pide contraseña: quien conozca la dirección puede usarlo. Solo 
 
 - No funciona con vídeos protegidos con DRM (Netflix, etc.), privados, en directo o que exijan iniciar sesión.
 - Se prefiere H.264, porque lo abren todos los navegadores. Las resoluciones altas pueden venir solo en otros formatos.
-- Solo aparecen los vídeos que yt-dlp encuentra en la página. Los que un reproductor carga con JavaScript en webs que yt-dlp no conoce pueden faltar.
+- Solo aparecen los vídeos que yt-dlp encuentra en la página. Los que un reproductor carga con JavaScript en webs que yt-dlp no conoce pueden faltar; en la app de Android, usa «Abrir la página».
 - Vimeo suele exigir iniciar sesión, así que muchos de sus vídeos no se pueden traer.
 - YouTube y otras webs suelen bloquear los servidores alojados en la nube; desde tu ordenador falla menos.
 - Las webs cambian a menudo. Si un enlace deja de funcionar, repite el `pip install -U` (o reconstruye la imagen con `--no-cache`).
