@@ -17,6 +17,7 @@ class Converter(private val context: Context, private val extracted: (String) ->
     private class Job(val folder: File) {
         @Volatile var state = working("prepare", 0, 0.0)
         @Volatile var file: File? = null
+        @Volatile var previewState = "none"
         @Volatile var cancelled = false
         @Volatile var process: Process? = null
     }
@@ -84,6 +85,29 @@ class Converter(private val context: Context, private val extracted: (String) ->
     fun state(id: String): String = jobs[id]?.state ?: JSONObject().put("status", "error").put("error", "").toString()
 
     fun file(id: String): File? = jobs[id]?.file
+
+    /** Crea la vista previa. Cuando [previewState] pasa a «ready», está en [previewFile]. */
+    fun startPreview(id: String) {
+        val job = jobs[id] ?: return
+        val file = job.file ?: return
+        job.previewState = "working"
+        worker.execute {
+            if (job.cancelled) return@execute
+            job.previewState = try {
+                run(job, "ffmpeg", FfmpegArgs.preview(file.extension, file.path, preview(job).path), File(job.folder, "errors.txt")) {}
+                "ready"
+            } catch (e: Exception) {
+                if (!job.cancelled) Log.e(TAG, "vista previa", e)
+                "error"
+            }
+        }
+    }
+
+    fun previewState(id: String): String = jobs[id]?.previewState ?: "error"
+
+    fun previewFile(id: String): File? = jobs[id]?.takeIf { it.previewState == "ready" }?.let(::preview)
+
+    private fun preview(job: Job) = File(job.folder, "preview.mp4")
 
     /** Cancela la conversión o, si ya había terminado, borra el resultado. */
     fun cancel(id: String) {

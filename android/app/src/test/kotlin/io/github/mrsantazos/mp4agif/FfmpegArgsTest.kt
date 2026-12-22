@@ -46,7 +46,9 @@ class FfmpegArgsTest {
             check(folder, rotated, listOf(input(source), input(source)), "180x320", 40, audio = true)
             check(folder, rotated.copy(speed = 2.0, frames = 20), listOf(input(source), input(source, false)), "180x320", 20, audio = true)
             check(folder, conversion("gif", clip()), listOf(input(source)), "320x180", 20, audio = false)
+            checkPreview(folder, "gif")
             check(folder, conversion("png", clip()).copy(loop = false), listOf(input(source)), "320x180", 20, audio = false)
+            checkPreview(folder, "png")
             val hdr = File(folder, "hdr.mp4").path
             val toHdr = "setparams=color_trc=bt709:color_primaries=bt709:colorspace=bt709,zscale=t=arib-std-b67:p=bt2020:m=bt2020nc,format=yuv420p10le"
             run("ffmpeg", "-v", "error", "-i", source, "-vf", "scale=out_color_matrix=bt709,format=yuv444p,$toHdr", "-c:v", "libx265", "-an", hdr)
@@ -68,6 +70,13 @@ class FfmpegArgsTest {
         val sound = run("ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=duration", "-of", "csv=p=0", out).trim()
         assertEquals(audio, sound.isNotEmpty())
         if (audio) assertEquals(frames / c.fps, sound.toDouble(), 0.05)
+    }
+
+    private fun checkPreview(folder: File, format: String) {
+        val out = File(folder, "preview.mp4").path
+        run("ffmpeg", *FfmpegArgs.preview(format, File(folder, "out.$format").path, out).toTypedArray())
+        val size = run("ffprobe", "-v", "error", "-count_frames", "-show_entries", "stream=width,height,nb_read_frames", "-of", "csv=p=0:s=x", out)
+        assertEquals("320x180x20", size.trim())
     }
 
     private fun run(vararg command: String): String {

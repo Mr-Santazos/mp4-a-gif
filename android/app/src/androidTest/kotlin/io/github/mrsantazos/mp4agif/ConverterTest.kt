@@ -46,6 +46,11 @@ class ConverterTest {
                 assertEquals("120", it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH))
                 assertEquals("yes", it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO))
             }
+            if (format != "mp4") {
+                converter.startPreview(id)
+                while (converter.previewState(id) == "working") Thread.sleep(500)
+                assertTrue(converter.previewFile(id)!!.length() > 100)
+            }
             converter.cancel(id)
             assertNull(converter.file(id))
         }

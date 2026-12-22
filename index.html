@@ -219,6 +219,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,#drop:focus-visibl
       <h2 id="rtitle">Tu GIF está listo</h2>
       <div class="big" id="rsize"></div>
       <p class="sum" id="rinfo"></p>
+      <p class="sum hide" id="rprev" role="status"></p>
       <button id="dl">Descargar</button>
       <div class="bar hide" id="dlbar"><i></i></div>
       <p class="sum hide" id="dlmsg" role="status"></p>
@@ -840,12 +841,35 @@ function showResult(r,preview,info){
   const fm=r.ext;closeResult();result=r;
   $('rtitle').textContent={gif:'Tu GIF está listo',png:'Tu PNG animado está listo',mp4:'Tu vídeo MP4 está listo'}[fm];
   dlLabel();$('dl').disabled=false;$('dl').className='';$('dlbar').classList.add('hide');
-  const isV=fm==='mp4';$('ow').classList.toggle('hide',!preview);$('fsr').classList.toggle('hide',!preview);
-  $('out').classList.toggle('hide',isV);$('outv').classList.toggle('hide',!isV);
-  if(preview){gifUrl=URL.createObjectURL(preview);$(isV?'outv':'out').src=gifUrl}
-  else info+='. Es demasiado grande para verlo aquí, pero puedes descargarlo';
+  $('rprev').classList.add('hide');showPreview(preview,fm==='mp4');
   $('rsize').textContent=kb(r.size);$('rinfo').textContent=info;$('dlmsg').classList.add('hide');
   $('res').style.display='grid';$('res').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});
+}
+// copy: es una copia en vídeo de un GIF o PNG animado
+function showPreview(blob,isV,copy){
+  $('ow').classList.toggle('hide',!blob);$('fsr').classList.toggle('hide',!blob);
+  $('out').classList.toggle('hide',isV);$('outv').classList.toggle('hide',!isV);
+  if(!blob)return;
+  const e=$(isV?'outv':'out');if(isV)e.autoplay=e.muted=!!copy;
+  gifUrl=URL.createObjectURL(blob);e.src=gifUrl;
+}
+// El WebView no abre los GIF y PNG animados muy grandes: la app crea una copia ligera en vídeo solo para verla
+async function previewCopy(r){
+  const m=$('rprev'),say=t=>{if(result===r){m.textContent=t;m.classList.remove('hide')}};
+  say('Preparando la vista previa… Ya puedes descargarlo.');
+  try{
+    native.previewStart(r.id);let s;
+    while((s=native.previewState(r.id))==='working'){await pause(300);if(result!==r)return}
+    const a=s==='ready'&&await fetch('/preview/'+r.id);if(!a||!a.ok)throw new Error('preview '+s);
+    const blob=await a.blob();if(result!==r)return;
+    showPreview(blob,true,true);say('La vista previa es una copia en vídeo con menos calidad. Lo que descargas es el archivo original.');
+  }catch(e){console.error(e);say('No se ha podido crear la vista previa, pero puedes descargar el archivo.')}
+}
+// ¿Puede la página enseñar esta imagen?
+async function canShow(blob){
+  const i=new Image(),u=URL.createObjectURL(blob);i.src=u;
+  try{await Promise.race([i.decode(),pause(8000).then(()=>{throw new Error('lento')})]);return i.naturalWidth>0}catch(e){console.error(e);return false}
+  finally{i.removeAttribute('src');URL.revokeObjectURL(u)}
 }
 const dlLabel=()=>{$('dl').textContent={gif:'Descargar GIF',png:'Descargar PNG animado',mp4:'Descargar MP4'}[result.ext]};
 async function audioCodec(){
@@ -947,9 +971,11 @@ async function convertNative(){
     }
     // una imagen se abre entera en memoria; un vídeo, no
     let preview=null;
-    if(s.size<(fm==='mp4'?1<<30:150<<20))try{const r=await fetch('/result/'+id);if(r.ok)preview=await r.blob()}catch(e){console.error(e)}
+    if(s.size<(fm==='mp4'?1<<30:40<<20))try{const r=await fetch('/result/'+id);if(r.ok)preview=await r.blob()}catch(e){console.error(e)}
+    if(fm!=='mp4'&&preview&&!await canShow(preview))preview=null;
     if(cancel)throw 'cancel';
-    showResult({ext:fm,size:s.size,id},preview,(clips.length>1?`${clips.length} vídeos unidos · `:'')+`${total} fotogramas · ${W}×${H} px · ${fmt(fm==='mp4'?total/f:total/f/sp)}`);id=null;
+    showResult({ext:fm,size:s.size,id},preview,(clips.length>1?`${clips.length} vídeos unidos · `:'')+`${total} fotogramas · ${W}×${H} px · ${fmt(fm==='mp4'?total/f:total/f/sp)}${fm==='mp4'&&!preview?'. Es demasiado grande para verlo aquí, pero puedes descargarlo':''}`);id=null;
+    if(!preview&&fm!=='mp4')previewCopy(result);
   }catch(e){
     $('pt').textContent=e==='cancel'?'Cancelado.':e instanceof LinkError&&e.message||'Algo ha fallado al convertir. Vuelve a intentarlo.';
     if(e!=='cancel')console.error(e);

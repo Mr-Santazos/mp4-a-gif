@@ -56,6 +56,13 @@ object FfmpegArgs {
         return args + output
     }
 
+    /** Una copia ligera en vídeo de un GIF o PNG animado que el WebView no puede enseñar. */
+    fun preview(format: String, input: String, output: String) = listOf(
+        "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", if (format == "png") "apng" else "gif", "-i", input,
+        "-vf", "scale=w='trunc(min(720,iw)/2)*2':h=-2,format=yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
+        "-movflags", "+faststart", "-f", "mp4", output,
+    )
+
     private fun picture(c: Conversion, clip: Clip, input: Input, rate: Double, video: Boolean): String {
         val steps = mutableListOf("setpts=PTS/${n(c.speed)}", "fps=${n(rate)}:start_time=0")
         if (clip.cropW < 1 || clip.cropH < 1) {
