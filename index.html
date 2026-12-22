@@ -64,6 +64,10 @@ video{width:100%;max-height:60vh;background:#000;display:block}
 .fsw.fs .fsx{display:grid;place-items:center;position:absolute;top:max(6px,env(safe-area-inset-top));right:max(6px,env(safe-area-inset-right));width:24px;height:24px;min-height:0;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;font-size:13px;font-weight:400;line-height:1;opacity:.55;z-index:2}
 #ow.fs #out{background:#000;border-radius:0;cursor:default}
 .fsw.fs .fsx:hover,.fsw.fs .fsx:focus-visible{opacity:1}
+.link{margin-top:24px;display:grid;gap:8px}
+.link label{font-weight:600;font-size:15px}
+.link form{display:flex;flex-wrap:wrap;gap:8px}
+.link input{flex:1 1 280px;height:48px;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:0 14px}
 .trim{padding:16px;display:grid;gap:10px}
 .trow{display:grid;grid-template-columns:4.2em minmax(0,1fr) 6.2em;gap:12px;align-items:center}
 .trow label{font-weight:600;font-size:15px}
@@ -108,8 +112,20 @@ button:focus-visible,select:focus-visible,input:focus-visible,#drop:focus-visibl
 <div class="band">
   <header>
     <h1>MP4 <b>→</b> GIF</h1>
-    <p>Recorta un trozo de vídeo, haz zoom en una zona y guárdalo como GIF, PNG animado o MP4, a su resolución original. Todo se hace en tu navegador: el vídeo no sale de tu dispositivo.</p>
+    <p>Recorta un trozo de vídeo, haz zoom en una zona y guárdalo como GIF, PNG animado o MP4, a su resolución original. La conversión se hace en tu navegador: tus vídeos no salen de tu dispositivo.</p>
   </header>
+
+  <section class="link">
+    <label for="lurl">Pega el enlace de un vídeo</label>
+    <form id="lform" novalidate>
+      <input id="lurl" type="url" inputmode="url" enterkeyhint="go" autocomplete="off" placeholder="https://…" aria-describedby="lmsg">
+      <button id="lgo">Traer vídeo</button>
+      <button class="alt hide" id="ladd" type="button">Unir al actual</button>
+      <button class="alt hide" id="lcancel" type="button">Cancelar</button>
+    </form>
+    <div class="bar hide" id="lbar"><i></i></div>
+    <p class="sum" id="lmsg" role="status">Se abre aquí mismo para recortarlo y guardarlo como GIF o MP4. Usa solo vídeos tuyos o que tengas permiso para descargar.</p>
+  </section>
 
   <div class="grid">
     <section class="stage">
@@ -137,7 +153,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,#drop:focus-visibl
         <div class="film"><i id="seg"></i></div>
         <div class="trow"><label for="ts">Inicio</label><input type="range" id="ts" min="0" step="0.05" value="0"><span class="nv"><input id="tso" inputmode="decimal" enterkeyhint="done" aria-label="Inicio en segundos" value="0"> s</span></div>
         <div class="trow"><label for="te">Fin</label><input type="range" id="te" min="0" step="0.05" value="0"><span class="nv"><input id="teo" inputmode="decimal" enterkeyhint="done" aria-label="Fin en segundos" value="0"> s</span></div>
-        <div class="meta" style="align-items:center;justify-content:space-between"><span id="vinfo"></span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="alt" id="fsb" style="min-height:44px">Pantalla completa</button><button class="alt" id="addv" style="min-height:44px">Añadir vídeos</button><button class="alt" id="other" style="min-height:44px">Cambiar vídeo</button></span></div>
+        <div class="meta" style="align-items:center;justify-content:space-between"><span id="vinfo"></span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="alt" id="fsb" style="min-height:44px">Pantalla completa</button><button class="alt hide" id="orig" style="min-height:44px">Guardar original</button><button class="alt" id="addv" style="min-height:44px">Añadir vídeos</button><button class="alt" id="other" style="min-height:44px">Cambiar vídeo</button></span></div>
         <div id="cpw" class="hide" style="display:grid;gap:6px"><p class="sum">Así quedará (zoom y giro)</p><canvas id="cprev" width="480" height="270"></canvas></div>
       </div>
     </section>
@@ -411,12 +427,14 @@ async function addFiles(list,replace){
     else if(!prev&&got.length===1&&$('fmt').value!=='mp4')got[0].b=Math.min(got[0].dur,6);
     const old=clips;clips=got;active=-1;$('res').style.display='none';select(0);old.forEach(c=>URL.revokeObjectURL(c.url));
   }else{clips.push(...got);renderClips();upd()}
+  return true;
 }
 function select(i){
   if(i<0||i>=clips.length)return;active=i;ready=false;fpsS=[];lmt=null;$('fpsd').classList.add('hide');
   v.src=clips[i].url;v.dataset.name=clips[i].name;renderClips();
 }
 function renderClips(){
+  $('ladd').classList.toggle('hide',!clips.length||!!link);$('orig').classList.toggle('hide',!(clips[active]&&clips[active].file.fromLink));
   const L=$('clist');L.classList.toggle('hide',clips.length<2);if(clips.length<2){L.innerHTML='';return}
   L.innerHTML='<p class="sum" style="margin:0">Se unirán en este orden. Toca uno para recortarlo.</p>'+clips.map((c,i)=>`<div class="clip${i===active?' on':''}" data-i="${i}"><b>${i+1}</b><span class="nm"></span><small class="rg"></small><span class="bt"><button data-a="up" aria-label="Subir"${i?'':' disabled'}>↑</button><button data-a="down" aria-label="Bajar"${i<clips.length-1?'':' disabled'}>↓</button><button data-a="del" aria-label="Quitar">✕</button></span></div>`).join('');
   L.querySelectorAll('.clip').forEach((el,i)=>{el.querySelector('.nm').textContent=clips[i].name});rangeText();
@@ -446,6 +464,88 @@ $('next').onclick=()=>{if(!busy){addMode=false;file.click()}};
 ['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
 ['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
 document.addEventListener('drop',e=>{const l=[...e.dataTransfer.files];if(l.length&&!busy)addFiles(l,!clips.length)});
+
+// ---- Vídeos desde un enlace ----
+// El navegador no puede leer vídeos de otras webs: los extrae server/server.py. Si la app se abre desde ese servidor, lo usa sola.
+// Para usarlo también desde GitHub Pages, pon aquí su dirección (https://…, sin barra final).
+const SERVER='';
+const LHELP='https://github.com/mr-santazos/mp4-a-gif#vídeos-desde-un-enlace';
+let link=null; // AbortController del enlace que se está trayendo
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+const lsay=(t,bad)=>{const m=$('lmsg');m.textContent=t;m.className=bad?'warn':'sum'};
+const lprog=p=>{$('lbar').classList.toggle('hide',p===null);$('lbar').firstElementChild.style.width=(p||0)*100+'%'};
+class LinkError extends Error{}
+async function findServer(signal){
+  const base=SERVER||new URL('.',location.href).href.replace(/\/$/,'');
+  if(!/^https?:/.test(base))return null;
+  try{const r=await fetch(base+'/api/ping',{signal});return r.ok&&(await r.json()).app==='mp4-a-gif'?base:null}
+  catch(e){if(signal.aborted)throw e;return null}
+}
+async function readBody(r,label){
+  const total=+r.headers.get('Content-Length')||0,rd=r.body.getReader(),parts=[];let n=0;
+  for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;lsay(`${label} ${kb(n)}${total>=n?' de '+kb(total):''}`);if(total)lprog(Math.min(1,n/total))}
+  return parts;
+}
+async function fromServer(base,url,signal){
+  const api=async(path,opt)=>{let r,d;
+    try{r=await fetch(base+'/api/videos'+path,{signal,...opt});d=await r.json()}catch(e){if(signal.aborted)throw e;throw new LinkError('Se ha perdido la conexión con el servidor. Vuelve a intentarlo.')}
+    if(!r.ok)throw new LinkError(d.error||'El servidor no ha podido con ese enlace.');return d};
+  // al crear no se pasa «signal»: hace falta el id para poder borrar el trabajo si se cancela
+  const{id}=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url}),signal:undefined});
+  try{
+    for(;;){
+      signal.throwIfAborted();
+      const j=await api('/'+id);
+      if(j.status==='error')throw new LinkError(j.error);
+      if(j.status==='ready'){
+        const r=await fetch(`${base}/api/videos/${id}/file`,{signal});if(!r.ok)throw new LinkError('El vídeo ya no está en el servidor. Vuelve a intentarlo.');
+        const type=r.headers.get('Content-Type');
+        return new File(await readBody(r,'Trayendo el vídeo…'),j.title.replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').trim().slice(0,100)+'.'+j.ext,{type});
+      }
+      lprog(j.progress);
+      lsay(!j.kind?'Buscando el vídeo en la página…':j.progress===1?'Preparando el vídeo…':`Extrayendo el ${j.kind==='audio'?'audio':'vídeo'}…`+(j.progress===null?'':` ${Math.round(j.progress*100)} %`));
+      await pause(700);
+    }
+  }finally{fetch(`${base}/api/videos/${id}`,{method:'DELETE',keepalive:true}).catch(()=>{})}
+}
+// Sin servidor solo sirven los enlaces directos a un archivo, y si su web permite leerlo desde otras
+async function direct(url,signal){
+  try{
+    const r=await fetch(url,{signal}),type=(r.headers.get('Content-Type')||'').split(';')[0];
+    let name=new URL(url).pathname.split('/').pop();try{name=decodeURIComponent(name)}catch(e){}
+    if(r.ok&&!/^text\//.test(type)&&isVid({type,name})){
+      if(!/\.\w{2,4}$/.test(name))name=(name||'video')+(type==='video/webm'?'.webm':'.mp4');
+      return new File(await readBody(r,'Trayendo el vídeo…'),name,{type});
+    }
+  }catch(e){if(signal.aborted)throw e}
+  return null;
+}
+async function addLink(replace){
+  if(link)return;
+  let url=$('lurl').value.trim();if(url&&!/^[a-z][a-z\d+.-]*:/i.test(url))url='https://'+url;
+  let ok=false;try{ok=!/\s/.test(url)&&/^https?:$/.test(new URL(url).protocol)}catch(e){}
+  if(!ok){lsay('Pega un enlace completo, por ejemplo https://…',true);$('lurl').focus();return}
+  link=new AbortController();const{signal}=link;
+  $('lgo').disabled=true;$('lcancel').classList.remove('hide');renderClips();lsay('Buscando el vídeo en la página…');
+  try{
+    const base=await findServer(signal),f=base?await fromServer(base,url,signal):await direct(url,signal);
+    if(!f){
+      lsay('Desde aquí solo se pueden traer enlaces directos a un archivo de vídeo, si su web lo permite. Para páginas como YouTube o TikTok hace falta abrir la app con su servidor. ',true);
+      const a=document.createElement('a');a.href=LHELP;a.target='_blank';a.rel='noopener';a.textContent='Cómo hacerlo';a.style.color='inherit';$('lmsg').append(a);return}
+    f.fromLink=true;lprog(null);
+    if(busy)lsay('Vídeo listo. Se abrirá cuando termine la conversión en marcha.');
+    while(busy){await pause(300);signal.throwIfAborted()}
+    if(await addFiles([f],replace)){lsay('Vídeo listo: ajusta el recorte y conviértelo, o guarda el original.');$('lurl').value=''}
+    else lsay('El vídeo se ha extraído, pero tu navegador no puede abrirlo.',true);
+  }catch(e){
+    if(signal.aborted)lsay('Cancelado.');
+    else{lsay(e instanceof LinkError?e.message:'No se ha podido traer el vídeo. Vuelve a intentarlo.',true);if(!(e instanceof LinkError))console.error(e)}
+  }finally{link=null;lprog(null);$('lgo').disabled=false;$('lcancel').classList.add('hide');renderClips()}
+}
+$('lform').onsubmit=e=>{e.preventDefault();addLink(true)};
+$('ladd').onclick=()=>addLink(false);
+$('lcancel').onclick=()=>link&&link.abort();
+$('orig').onclick=()=>{const c=clips[active];if(!c)return;const a=document.createElement('a');a.href=c.url;a.download=c.file.name;document.body.appendChild(a);a.click();a.remove()};
 
 // ---- Tamaño de salida, giro y dibujo de cada fotograma ----
 const rot=()=>+$('rotc').dataset.r||0;
@@ -701,7 +801,7 @@ $('fpsuse').onclick=()=>{fps.value=Math.min(60,+$('fpsuse').dataset.v);upd()};
 let bip=null;
 const PAGES='https://mr-santazos.github.io/mp4-a-gif/';
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
-const ownSite=/github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
+let ownSite=/github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
 const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 // Oculta la sección de instalar si la app ya está instalada (dentro de la app, o detectado desde el navegador)
 const LSK='mp4agif-installed';
@@ -719,7 +819,8 @@ $('ibtn').onclick=async()=>{
   if(isIOS){t.textContent='En iPhone o iPad: pulsa el botón Compartir de Safari y elige «Añadir a pantalla de inicio».';return}
   t.textContent='Abre el menú del navegador (⋮) y elige «Instalar aplicación» o «Añadir a pantalla de inicio». Firefox de ordenador no permite instalar apps web.';
 };
-try{if('serviceWorker' in navigator&&ownSite)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+const regSW=()=>{try{if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}};
+if(ownSite)regSW();else if(!SERVER)findServer(new AbortController().signal).then(b=>{if(b){ownSite=true;regSW()}});
 go.onclick=convert;
 $('cancel').onclick=()=>{cancel=true;$('prog').classList.add('hide')};
 $('again').onclick=()=>window.scrollTo({top:0,behavior:'smooth'});

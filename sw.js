@@ -1,6 +1,6 @@
 // Service worker de MP4 a GIF: permite instalar la app y usarla sin conexión.
 // Primero intenta la red (para recibir siempre la última versión) y, si no hay conexión, usa la copia guardada.
-const CACHE = 'mp4-a-gif-v3';
+const CACHE = 'mp4-a-gif-v4';
 const FILES = [
   './',
   'index.html',
@@ -25,6 +25,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  if (new URL(req.url).pathname.includes('/api/')) return; // servidor de enlaces: nunca se guarda
   e.respondWith(
     fetch(req)
       .then(res => {

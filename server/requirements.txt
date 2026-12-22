@@ -1,0 +1,3 @@
+# «default» y «deno» traen lo que yt-dlp necesita para YouTube.
+# Las webs cambian a menudo: si un enlace deja de funcionar, actualiza con pip install -U -r server/requirements.txt
+yt-dlp[default,deno]>=2026.12.12
