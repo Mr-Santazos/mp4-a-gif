@@ -113,6 +113,20 @@ button:focus-visible,select:focus-visible,input:focus-visible,#drop:focus-visibl
 #res h2{margin:0 0 6px;font-size:28px;line-height:1.1;font-stretch:112%}
 #out{max-width:100%;display:block;background:repeating-conic-gradient(var(--panel) 0 25%,var(--bg) 0 50%) 0 0/20px 20px;border-radius:4px}
 .big{font-size:clamp(32px,5vw,44px);font-weight:800;font-stretch:112%;line-height:1;font-variant-numeric:tabular-nums}
+.tabs{display:grid;grid-template-columns:1fr 1fr;margin-top:20px;border-bottom:2px solid var(--ink)}
+.tabs button{border:0;border-radius:4px 4px 0 0;background:transparent;color:var(--ink);font-size:18px;font-stretch:112%}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.pbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.pbar button{min-height:44px;padding:0 14px;font-size:15px}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px;margin:12px 0}
+.photos label{position:relative;isolation:isolate;aspect-ratio:1;border-radius:4px;overflow:hidden;background:var(--panel);cursor:pointer}
+.photos img{width:100%;height:100%;object-fit:cover;display:block;opacity:.45}
+.photos :checked~img{opacity:1}
+.photos input{position:absolute;top:4px;left:4px;width:24px;height:24px;margin:0;accent-color:var(--red);z-index:1}
+.photos label:has(:checked){outline:3px solid var(--red);outline-offset:-3px}
+.photos label:has(:focus-visible){outline:3px solid var(--ink)}
+.photos small{position:absolute;inset:auto 0 0 0;padding:2px 6px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;line-height:1.4;text-align:right;font-variant-numeric:tabular-nums}
+.pdl{position:sticky;bottom:0;z-index:2;display:grid;gap:8px;padding:12px 0;background:var(--bg)}
 .hide{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -126,6 +140,36 @@ button:focus-visible,select:focus-visible,input:focus-visible,#drop:focus-visibl
 
   <button id="unew" class="alt hide" style="margin-top:16px">Hay una versión nueva de la app: actualizar</button>
 
+  <div class="tabs hide" id="tabs" role="tablist">
+    <button role="tab" id="tvideo" aria-controls="pvideo" aria-selected="true">Vídeos</button>
+    <button role="tab" id="tphoto" aria-controls="pphoto" aria-selected="false">Fotos</button>
+  </div>
+
+  <div id="pphoto" class="hide" role="tabpanel" aria-labelledby="tphoto">
+  <section class="link">
+    <label for="furl">Pega el enlace de una web con fotos</label>
+    <form id="fform" novalidate>
+      <input id="furl" type="url" inputmode="url" enterkeyhint="go" autocomplete="off" placeholder="https://…" aria-describedby="fmsg">
+      <button id="fgo">Buscar fotos</button>
+      <button class="alt" id="fopen" type="button">Abrir la página</button>
+      <button class="alt hide" id="fstop" type="button">Parar aquí</button>
+    </form>
+    <p class="sum" id="fmsg" role="status"></p>
+  </section>
+  <section id="fres" class="hide" style="margin-top:16px">
+    <div class="pbar"><b id="fcount"></b><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="alt" id="fall">Marcar todas</button><button class="alt" id="fnone">Ninguna</button><button class="alt" id="fclear">Vaciar lista</button></span></div>
+    <label class="chk" id="fsmallw"><input type="checkbox" id="fsmall"> <span id="fsmallt"></span></label>
+    <div class="photos" id="flist"></div>
+    <div class="pdl">
+      <div class="bar hide" id="fbar"><i></i></div>
+      <p class="sum hide" id="fdmsg" role="status"></p>
+      <button class="go" id="fdl">Descargar</button>
+      <button class="alt hide" id="fcancel">Cancelar la descarga</button>
+    </div>
+  </section>
+  </div>
+
+  <div id="pvideo">
   <section class="link">
     <label for="lurl">Pega el enlace de un vídeo</label>
     <form id="lform" novalidate>
@@ -229,10 +273,12 @@ button:focus-visible,select:focus-visible,input:focus-visible,#drop:focus-visibl
     </div>
   </section>
 
+  </div>
+
   <section class="inst hide" id="upd">
     <div style="grid-column:1/3"><h2>Actualizaciones</h2><p id="utext" role="status"></p></div>
     <button id="ubtn">Buscar actualizaciones</button>
-    <p style="grid-column:1/3">Si has iniciado sesión en alguna web desde «Abrir la página», la app la recuerda para los siguientes enlaces.</p>
+    <p style="grid-column:1/3">Si has iniciado sesión en alguna web desde «Abrir la página», la app la recuerda para los siguientes enlaces, de vídeos y de fotos.</p>
     <button class="alt" id="uses">Cerrar esas sesiones</button>
   </section>
 
@@ -624,10 +670,10 @@ async function direct(url,signal){
   }catch(e){if(signal.aborted)throw e}
   return null;
 }
-function readLink(){
-  let url=$('lurl').value.trim();if(url&&!/^[a-z][a-z\d+.-]*:/i.test(url))url='https://'+url;
+function readLink(box=$('lurl'),say=lsay){
+  let url=box.value.trim();if(url&&!/^[a-z][a-z\d+.-]*:/i.test(url))url='https://'+url;
   let ok=false;try{ok=!/\s/.test(url)&&/^https?:$/.test(new URL(url).protocol)}catch(e){}
-  if(!ok){lsay('Pega un enlace completo, por ejemplo https://…',true);$('lurl').focus();return null}
+  if(!ok){say('Pega un enlace completo, por ejemplo https://…',true);box.focus();return null}
   return url;
 }
 async function addLink(replace,page){
@@ -667,8 +713,97 @@ $('orig').onclick=async()=>{const c=clips[active];if(!c)return;
     b.disabled=false;m.className=ok?'sum':'warn';m.textContent=ok?'Original guardado en la galería, en la carpeta «MP4 a GIF».':'No se ha podido guardar. Comprueba que queda espacio en el móvil.';return}
   const a=document.createElement('a');a.href=c.url;a.download=c.file.name;document.body.appendChild(a);a.click();a.remove()};
 
+// ---- Fotos: todas las de una web, solo en la app de Android ----
+// La lista la lleva la app (Photos.kt), que las va recopilando; aquí se enseña y se elige
+const photosOpen=()=>!$('pphoto').classList.contains('hide');
+const showTab=photo=>{$('pphoto').classList.toggle('hide',!photo);$('pvideo').classList.toggle('hide',photo);$('tphoto').setAttribute('aria-selected',photo);$('tvideo').setAttribute('aria-selected',!photo);
+  if(photo){$('outv').pause();v.pause()}};
+const fsay=(t,bad)=>{$('fmsg').textContent=t;$('fmsg').className=bad?'warn':'sum'};
+const FHINT='Salen todas las imágenes de la página para que elijas. Si hay que iniciar sesión o ir abriendo álbumes, usa «Abrir la página». Descarga solo fotos tuyas o que tengas permiso para usar.';
+let photos=[],pstate=null,prev=-1,following=false;
+const off=new Set(),tiles=new Map(); // off: las que se han desmarcado
+const nPhotos=n=>n===1?'1 foto':n+' fotos';
+const shownPhotos=()=>$('fsmall').checked?photos:photos.filter(p=>!p.small);
+const chosenPhotos=()=>shownPhotos().filter(p=>!off.has(p.id));
+function renderPhotos(){
+  const list=shownPhotos(),L=$('flist'),small=photos.filter(p=>p.small).length,keep=new Set(list.map(p=>p.id));
+  for(const[id,t]of tiles)if(!keep.has(id)){t.remove();tiles.delete(id)}
+  list.forEach((p,i)=>{
+    let t=tiles.get(p.id);
+    if(!t){
+      t=document.createElement('label');const c=document.createElement('input'),im=document.createElement('img'),s=document.createElement('small');
+      c.type='checkbox';c.onchange=()=>{c.checked?off.delete(p.id):off.add(p.id);photoTotals()};
+      im.loading='lazy';im.decoding='async';im.alt='';im.src='/photo/'+p.id;t.append(c,im,s);tiles.set(p.id,t)}
+    const[c,im,s]=t.children;c.checked=!off.has(p.id);c.setAttribute('aria-label','Foto '+(i+1));
+    s.textContent=p.saved?'✓ Guardada':p.w?p.w+'×'+p.h:'';
+    if(L.children[i]!==t)L.insertBefore(t,L.children[i]||null)});
+  $('fsmallw').classList.toggle('hide',!small);$('fsmallt').textContent=`Mostrar también ${small===1?'1 imagen pequeña':small+' imágenes pequeñas'} (iconos y adornos)`;
+  $('fres').classList.toggle('hide',!photos.length);photoTotals();
+}
+function photoTotals(){
+  const n=chosenPhotos().length,d=pstate&&pstate.download,run=!!d&&d.running,busyNow=pstate&&pstate.search.status==='searching';
+  $('fcount').textContent=`${nPhotos(shownPhotos().length)} · ${n} ${n===1?'marcada':'marcadas'}`;
+  $('fdl').textContent=run?`Descargando ${Math.min(d.done+1,d.total)} de ${d.total}…`:n?'Descargar '+nPhotos(n):'Marca alguna foto';
+  $('fdl').disabled=run||!n||busyNow;$('fclear').disabled=run||busyNow;$('fcancel').classList.toggle('hide',!run);$('fbar').classList.toggle('hide',!run);
+  if(run)$('fbar').firstElementChild.style.width=d.done/d.total*100+'%';
+}
+// Sigue la búsqueda, la medida de las fotos y la descarga hasta que no quede nada en marcha
+window.followPhotos=async()=>{
+  if(following)return;following=true;let searching=false,downloading=false;
+  try{for(;;){
+    pstate=JSON.parse(native.photosState());
+    const{search,download:d}=pstate,now=search.status==='searching';
+    if(pstate.revision!==prev){prev=pstate.revision;photos=JSON.parse(native.photosList());for(const p of photos)if(p.saved&&!seenSaved.has(p.id)){seenSaved.add(p.id);off.add(p.id)}renderPhotos()}else photoTotals();
+    $('fgo').disabled=now;$('fstop').classList.toggle('hide',!now);$('fopen').classList.toggle('hide',now);
+    if(now)fsay(pstate.count?`Bajando por la página… ${nPhotos(pstate.count)} por ahora.`:'Abriendo la página…');
+    else if(searching||pstate.measuring)photosFound(search);
+    if(d&&(d.running||downloading)&&!d.running)photosSaved(d);
+    searching=now;downloading=!!d&&d.running;
+    if(!now&&!downloading&&!pstate.measuring)break;
+    await pause(500)}
+    if(!photos.length&&pstate.search.status!=='error'&&pstate.search.status!=='idle')photosFound(pstate.search);
+  }finally{following=false}
+};
+const seenSaved=new Set();
+function photosFound(s){
+  const n=shownPhotos().length;
+  if(s.status==='error')fsay(s.error,true);
+  else if(!n)fsay(pstate.measuring?'Comprobando las imágenes…':'No he encontrado fotos en esa página. Prueba con «Abrir la página»: inicia sesión si te lo pide y baja hasta ver las fotos.',!pstate.measuring);
+  else fsay(s.status==='limit'?'La página sigue y sigue, así que he parado a los dos minutos. Para llegar más abajo, usa «Abrir la página»: las fotos nuevas se añaden a estas.':'Si falta alguna, usa «Abrir la página» y navega hasta verla: se añade a esta lista.');
+}
+function photosSaved(d){
+  const ok=d.done-d.failed,m=$('fdmsg'),sites=[...new Set(photos.filter(p=>p.saved).map(p=>p.site))];
+  const where=sites.length===1?`en la carpeta «MP4 a GIF/${sites[0]}»`:'en «MP4 a GIF», en una carpeta por web';
+  const saved=photos.filter(p=>p.saved).length;
+  m.className=d.failed&&!d.cancelled?'warn':'sum';
+  m.textContent=d.cancelled?`Descarga cancelada. Las fotos ya guardadas siguen en la galería${saved?', '+where:''}.`
+    :!ok?'No se ha podido descargar ninguna foto. Comprueba tu conexión y que queda espacio en el móvil.'
+    :`${ok===1?'1 foto guardada':ok+' fotos guardadas'} en la galería, ${where}.`+(d.failed?` ${d.failed===1?'Una no se ha podido descargar y sigue marcada':d.failed+' no se han podido descargar y siguen marcadas'} para que lo reintentes.`:'');
+}
+const photoLink=()=>{const u=readLink($('furl'),fsay);return u&&u.replace(/^http:/i,'https:')}; // Android no abre webs sin cifrar
+const forgetPhotos=()=>{off.clear();seenSaved.clear();photos=[];renderPhotos();$('fdmsg').classList.add('hide')};
+function searchPhotos(){
+  if(pstate&&pstate.download&&pstate.download.running){fsay('Espera a que termine la descarga en marcha.',true);return}
+  const u=photoLink();if(!u)return;$('furl').blur();forgetPhotos();fsay('Abriendo la página…');native.photosSearch(u);followPhotos()}
+if(native){
+  $('tabs').classList.remove('hide');fsay(FHINT);
+  $('tphoto').onclick=()=>showTab(true);$('tvideo').onclick=()=>showTab(false);
+  $('fform').onsubmit=e=>{e.preventDefault();searchPhotos()};
+  $('fopen').onclick=()=>{const u=photoLink();if(u)native.photosBrowse(u)};
+  $('fstop').onclick=()=>native.photosStop();
+  $('fall').onclick=()=>{for(const p of shownPhotos())off.delete(p.id);renderPhotos()};
+  $('fnone').onclick=()=>{for(const p of shownPhotos())off.add(p.id);renderPhotos()};
+  $('fclear').onclick=()=>{native.photosClear();forgetPhotos();fsay(FHINT)};
+  $('fsmall').onchange=renderPhotos;
+  $('fdl').onclick=()=>{$('fdmsg').classList.add('hide');native.photosDownload(JSON.stringify(chosenPhotos().map(p=>p.id)));followPhotos()};
+  $('fcancel').onclick=()=>native.photosCancel();
+  followPhotos(); // si la app ha tenido que recargar la página, la lista sigue ahí
+}
+// Botón Atrás del móvil. Devuelve true si ha hecho algo
+window.goBack=()=>{const b=document.querySelector('.fsw.fs .fsx');if(b)b.click();else if(photosOpen())showTab(false);else return false;return true};
+
 // Enlace compartido desde otra app (Android); también lo llama MainActivity si la app ya estaba abierta
-window.takeSharedLink=()=>{const u=native&&native.takeSharedLink();if(!u)return;if(link){lsay('Espera a que termine el vídeo en curso y vuelve a compartir el enlace.',true);return}$('lurl').value=u;addLink(true)};
+window.takeSharedLink=()=>{const u=native&&native.takeSharedLink();if(!u)return;if(photosOpen()){$('furl').value=u;searchPhotos();return}if(link){lsay('Espera a que termine el vídeo en curso y vuelve a compartir el enlace.',true);return}$('lurl').value=u;addLink(true)};
 
 // ---- Tamaño de salida, giro y dibujo de cada fotograma ----
 const rot=()=>+$('rotc').dataset.r||0;
