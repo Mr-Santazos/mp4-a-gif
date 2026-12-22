@@ -38,6 +38,12 @@ class ServerTest(unittest.TestCase):
         subprocess.run([*source, '-hls_time', '1', '-hls_list_size', '0', str(web / 'list.m3u8')], check=True)
         (web / 'page.html').write_text('<title>Mi vídeo</title><video><source src="clip.mp4" type="video/mp4"></video>', encoding='utf-8')
         (web / 'hls.html').write_text('<title>HLS</title><video src="list.m3u8" type="application/x-mpegURL"></video>', encoding='utf-8')
+        (web / 'master.m3u8').write_text(
+            '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=300000,RESOLUTION=320x180,CODECS="avc1.64000d,mp4a.40.2"\nlist.m3u8\n'
+            '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS="avc1.64001e,mp4a.40.2"\nbig.m3u8\n')
+        subprocess.run([*source, '-s', '640x360', '-hls_list_size', '0', str(web / 'big.m3u8')], check=True)
+        (web / 'several.html').write_text(
+            '<title>Varios</title><video src="ad.mp4"></video><video src="master.m3u8" type="application/x-mpegURL"></video>', encoding='utf-8')
         (web / 'empty.html').write_text('<title>Nada</title><p>Sin vídeo</p>', encoding='utf-8')
         cls.site, cls.web = serve(functools.partial(Quiet, directory=str(web)))
         cls.app, cls.api = serve(server.Handler)
@@ -59,17 +65,25 @@ class ServerTest(unittest.TestCase):
             with e:
                 return e.code, e.headers, e.read()
 
-    def extract(self, url, private='1'):
+    def extract(self, url, private='1', item=0, height=0):
         env = {'ALLOW_PRIVATE': private, 'NO_PROXY': '*', 'no_proxy': '*'}
         with mock.patch.dict(os.environ, env):
             status, _, body = self.request('/api/videos', 'POST', {'url': url})
-        self.assertEqual(status, 201)
-        path = '/api/videos/' + json.loads(body)['id']
-        self.addCleanup(self.request, path, 'DELETE')
+            self.assertEqual(status, 201)
+            path = '/api/videos/' + json.loads(body)['id']
+            self.addCleanup(self.request, path, 'DELETE')
+            state = self.wait(path)
+            if state['status'] != 'choose':
+                return path, state
+            self.videos = state['videos']
+            self.assertEqual(self.request(path + '/pick', 'POST', {'item': item, 'height': height})[0], 200)
+            return path, self.wait(path)
+
+    def wait(self, path):
         for _ in range(300):
             state = json.loads(self.request(path)[2])
             if state['status'] != 'working':
-                return path, state
+                return state
             time.sleep(0.2)
         self.fail('la extracción no termina')
 
@@ -88,6 +102,20 @@ class ServerTest(unittest.TestCase):
         path, state = self.extract(self.web + '/hls.html')
         self.assertEqual((state['status'], state.get('ext')), ('ready', 'mp4'), state)
         self.assertEqual(self.request(path + '/file')[2][4:8], b'ftyp')
+
+    def test_choose_video_and_resolution(self):
+        for height in (180, 360):
+            path, state = self.extract(self.web + '/several.html', item=1, height=height)
+            self.assertEqual(state['status'], 'ready', state)
+            self.assertEqual([v['heights'] for v in self.videos], [[], [360, 180]])
+            self.assertEqual(self.videos[0]['preview'], self.web + '/ad.mp4')
+            with tempfile.NamedTemporaryFile(suffix='.mp4') as f:
+                f.write(self.request(path + '/file')[2])
+                f.flush()
+                out = subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries',
+                                               'stream=height', '-of', 'csv=p=0', f.name], text=True)
+            self.assertEqual(int(out.strip().strip(',')), height)
+            self.assertEqual(self.request(path + '/pick', 'POST', {'item': 0, 'height': 0})[0], 400)
 
     def test_page_without_video(self):
         _, state = self.extract(self.web + '/empty.html')

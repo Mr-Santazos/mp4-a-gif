@@ -4,7 +4,7 @@ Aplicación web para recortar vídeos (MP4, MOV, WebM), hacer zoom en una zona y
 
 ## Funciones
 
-- Traer un vídeo pegando el enlace de su página, para convertirlo o guardar el original (necesita el servidor, ver [Vídeos desde un enlace](#vídeos-desde-un-enlace)).
+- Traer un vídeo pegando el enlace de su página, para convertirlo o guardar el original (con la [app de Android](#app-de-android) o con el servidor, ver [Vídeos desde un enlace en el navegador](#vídeos-desde-un-enlace-en-el-navegador)).
 - Recorte del tramo de vídeo (inicio y fin) con deslizadores o escribiendo los segundos.
 - Resolución original por defecto, o anchos de 1280, 800, 640 y 480 px.
 - Fotogramas por segundo de 1 a 50 (30 por defecto).
@@ -26,7 +26,30 @@ Versión web: https://mr-santazos.github.io/mp4-a-gif/ (GitHub Pages, rama `main
 
 Para instalarla, pulsa «Instalar» al final de la página. En iPhone/iPad: Compartir → «Añadir a pantalla de inicio».
 
-## Vídeos desde un enlace
+## App de Android
+
+La carpeta `android/` contiene una app con la misma página dentro, que además extrae los vídeos de un enlace en el propio móvil (con [youtubedl-android](https://github.com/yausername/youtubedl-android)), sin servidor. Necesita Android 10 o posterior.
+
+- Pega el enlace en la app, o usa Compartir → «MP4 a GIF» desde YouTube, el navegador u otra app.
+- Si el vídeo tiene varias resoluciones, o la página varios vídeos, se elige cuál traer. Lo mismo ocurre al usar el servidor.
+- «Buscar actualizaciones», al final de la página, instala la última versión publicada en [Releases](https://github.com/mr-santazos/mp4-a-gif/releases) sin desinstalar nada.
+- Los resultados se guardan en la galería, en la carpeta «MP4 a GIF».
+- Si una web cambia y la extracción falla, la app descarga la última versión de yt-dlp y lo reintenta.
+
+Se instala con el APK de [Releases](https://github.com/mr-santazos/mp4-a-gif/releases/latest). La mayoría de los móviles usan la versión `arm64-v8a`; los más antiguos, `armeabi-v7a`. Para compilarla hacen falta el SDK de Android y JDK 21:
+
+```sh
+cd android
+SIGNING_PROPERTIES=/ruta/signing.properties ./gradlew assembleRelease
+```
+
+Pruebas en un dispositivo o emulador: `./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.url=https://…` (el enlace de un vídeo).
+
+Los APK quedan en `android/app/build/outputs/apk/release/`. Android solo deja actualizar la app si se firma siempre con la misma clave, que no está en el repositorio. Para publicar una versión, sube `versionCode` y `versionName` en `android/app/build.gradle.kts`: al fusionar en `main`, `.github/workflows/android.yml` compila, firma y publica los APK en Releases, donde los busca la app. La clave está en el secreto `ANDROID_SIGNING` del repositorio.
+
+youtubedl-android tiene licencia GPL-3.0, que se aplica también al APK que se distribuya.
+
+## Vídeos desde un enlace en el navegador
 
 Un navegador no puede leer los vídeos de otras webs, así que esta función necesita un pequeño servidor (`server/server.py`) que los extrae con [yt-dlp](https://github.com/yt-dlp/yt-dlp). El servidor también sirve la app. GitHub Pages no puede ejecutarlo: en la versión web, sin servidor, solo funcionan los enlaces directos a un archivo de vídeo cuya web permita leerlo.
 
@@ -57,7 +80,8 @@ El servidor no pide contraseña: quien conozca la dirección puede usarlo. Solo 
 ### Límites
 
 - No funciona con vídeos protegidos con DRM (Netflix, etc.), privados, en directo o que exijan iniciar sesión.
-- Se elige H.264 de hasta 1080p cuando existe, porque lo abren todos los navegadores.
+- Se prefiere H.264, porque lo abren todos los navegadores. Las resoluciones altas pueden venir solo en otros formatos.
+- Solo aparecen los vídeos que yt-dlp encuentra en la página. Los que un reproductor carga con JavaScript en webs que yt-dlp no conoce pueden faltar.
 - Vimeo suele exigir iniciar sesión, así que muchos de sus vídeos no se pueden traer.
 - YouTube y otras webs suelen bloquear los servidores alojados en la nube; desde tu ordenador falla menos.
 - Las webs cambian a menudo. Si un enlace deja de funcionar, repite el `pip install -U` (o reconstruye la imagen con `--no-cache`).
@@ -69,6 +93,7 @@ Pruebas del servidor: `python -m unittest discover server`.
 
 - `index.html`: la aplicación completa.
 - `server/` y `Dockerfile`: el servidor para los enlaces y sus pruebas.
+- `android/`: la app de Android.
 - `manifest.webmanifest` y `sw.js`: lo necesario para instalarla y usarla sin conexión.
 - `icons/`: icono de la pestaña y de la app.
 

@@ -1,0 +1,84 @@
+# Compila la app de Android. Al fusionar en main una versión que aún no está en Releases, la firma y la publica.
+# Necesita el secreto ANDROID_SIGNING: la contraseña en la primera línea y, debajo, el almacén de claves en base64.
+name: App de Android
+
+on:
+  pull_request:
+    paths: &paths [android/**, index.html, icons/**, .github/workflows/android.yml]
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+concurrency: android-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Ver si hay que publicar
+        id: version
+        run: |
+          version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' android/app/build.gradle.kts)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF" = refs/heads/main ] && ! gh release view "v$version" > /dev/null 2>&1; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Preparar la firma
+        if: steps.version.outputs.publish
+        env:
+          SIGNING: ${{ secrets.ANDROID_SIGNING }}
+        run: |
+          if [ -z "$SIGNING" ]; then
+            echo "::error::Falta el secreto ANDROID_SIGNING (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          umask 077
+          password=$(printf '%s\n' "$SIGNING" | head -n 1 | tr -d '[:space:]')
+          printf '%s\n' "$SIGNING" | tail -n +2 | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.jks"
+          cat > "$RUNNER_TEMP/signing.properties" <<EOF
+          storeFile=$RUNNER_TEMP/release.jks
+          storePassword=$password
+          keyAlias=mp4agif
+          keyPassword=$password
+          EOF
+          echo "SIGNING_PROPERTIES=$RUNNER_TEMP/signing.properties" >> "$GITHUB_ENV"
+
+      - name: Compilar
+        working-directory: android
+        run: ./gradlew --no-daemon assembleRelease lintVitalRelease
+
+      - name: Publicar
+        if: steps.version.outputs.publish
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          # con otra firma, Android no dejaría actualizar las apps ya instaladas
+          CERTIFICATE: 5555f5ff91800bec1f6f34b7ec3aebd5738c6697e382c66ab7d0752ea0fd8747
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          for abi in arm64-v8a armeabi-v7a; do
+            apk="mp4-a-gif-$VERSION-$abi.apk"
+            cp "android/app/build/outputs/apk/release/app-$abi-release.apk" "$apk"
+            "$apksigner" verify --print-certs "$apk" | grep -q "SHA-256 digest: $CERTIFICATE"
+          done
+          gh release create "v$VERSION" mp4-a-gif-*.apk --target "$GITHUB_SHA" --title "MP4 a GIF $VERSION" --generate-notes
+
+      - name: Borrar la clave
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/signing.properties"
