@@ -58,6 +58,7 @@ El servidor no pide contraseña: quien conozca la dirección puede usarlo. Solo 
 
 - No funciona con vídeos protegidos con DRM (Netflix, etc.), privados, en directo o que exijan iniciar sesión.
 - Se elige H.264 de hasta 1080p cuando existe, porque lo abren todos los navegadores.
+- Vimeo suele exigir iniciar sesión, así que muchos de sus vídeos no se pueden traer.
 - YouTube y otras webs suelen bloquear los servidores alojados en la nube; desde tu ordenador falla menos.
 - Las webs cambian a menudo. Si un enlace deja de funcionar, repite el `pip install -U` (o reconstruye la imagen con `--no-cache`).
 - Descarga solo vídeos tuyos o que tengas permiso para usar.
