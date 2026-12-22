@@ -1,6 +1,7 @@
 package io.github.mrsantazos.mp4agif
 
 import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.provider.MediaStore
 import android.util.Base64
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -21,19 +22,29 @@ class ExtractorTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val url = InstrumentationRegistry.getArguments().getString("url")!!
 
-    private fun extract(extractor: Extractor, url: String): Pair<String, JSONObject> {
-        val id = extractor.start(url)
+    private fun wait(extractor: Extractor, id: String): JSONObject {
         while (true) {
             val state = JSONObject(extractor.state(id))
-            if (state.getString("status") != "working") return id to state
+            if (state.getString("status") != "working") return state
             Thread.sleep(500)
         }
     }
 
+    private fun exists(collection: Uri, name: String) =
+        context.contentResolver.query(collection, null, "_display_name=?", arrayOf(name), null)!!.use { it.count == 1 }
+
     @Test
     fun extractsPlayableVideo() {
         val extractor = Extractor(context)
-        val (id, state) = extract(extractor, url)
+        val id = extractor.start(url)
+        val found = wait(extractor, id)
+        assertEquals(found.toString(), "choose", found.getString("status"))
+        // el último de la página, a su menor resolución
+        val item = found.getJSONArray("videos").length() - 1
+        val heights = found.getJSONArray("videos").getJSONObject(item).getJSONArray("heights")
+        val height = if (heights.length() > 0) heights.getInt(heights.length() - 1) else 0
+        extractor.pick(id, item, height)
+        val state = wait(extractor, id)
         assertEquals(state.toString(), "ready", state.getString("status"))
         assertTrue(state.getString("title").isNotBlank())
 
@@ -42,11 +53,29 @@ class ExtractorTest {
         MediaMetadataRetriever().use {
             it.setDataSource(copy.path)
             assertEquals("yes", it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO))
+            if (height > 0) {
+                assertEquals("$height", it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT))
+            }
         }
+
+        val videos = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val name = "prueba-${System.nanoTime()}.${copy.extension}"
+        val original = extractor.file(id)!!
+        assertTrue(Gallery(context.contentResolver).save(original, name, Extractor.typeOf(original)))
+        assertTrue(exists(videos, name))
+        context.contentResolver.delete(videos, "_display_name=?", arrayOf(name))
         copy.delete()
         extractor.cancel(id)
         assertEquals("error", JSONObject(extractor.state(id)).getString("status"))
         extractor.close()
+    }
+
+    @Test
+    fun comparesVersions() {
+        assertTrue(Updater.isNewer("1.10", "1.9"))
+        assertTrue(Updater.isNewer("2.0", "1.9.3"))
+        assertTrue(!Updater.isNewer("1.1", "1.1"))
+        assertTrue(!Updater.isNewer("1.1", "1.1.1"))
     }
 
     @Test

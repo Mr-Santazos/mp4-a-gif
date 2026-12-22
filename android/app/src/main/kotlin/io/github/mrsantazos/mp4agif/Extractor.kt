@@ -6,6 +6,7 @@ import android.webkit.WebResourceResponse
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
@@ -14,10 +15,11 @@ import java.util.concurrent.Executors
 
 /** Extrae el vídeo de un enlace con yt-dlp, en el propio móvil. Hace lo mismo que server/server.py. */
 class Extractor(private val context: Context) {
-    private class Job(val folder: File) {
+    private class Job(val url: String, val folder: File) {
         @Volatile var state = working(null, null)
         @Volatile var file: File? = null
         @Volatile var cancelled = false
+        @Volatile var videos = emptyList<JSONObject>()
     }
 
     private val jobs = ConcurrentHashMap<String, Job>()
@@ -38,12 +40,33 @@ class Extractor(private val context: Context) {
         FFmpeg.init(context)
     }
 
+    /** Busca los vídeos de la página. Cuando el estado pasa a «choose», se sigue con [pick]. */
     fun start(url: String): String {
         val id = UUID.randomUUID().toString()
-        val job = Job(File(root, id))
+        val job = Job(url, File(root, id))
         jobs[id] = job
-        worker.execute { run(id, job, url) }
+        run(id, job) { find(id, job) }
         return id
+    }
+
+    /** Descarga uno de los vídeos encontrados. height = 0 elige la mejor resolución hasta 1080p. */
+    fun pick(id: String, item: Int, height: Int) {
+        val job = jobs[id] ?: return
+        val video = job.videos.getOrNull(item) ?: return
+        job.state = working(null, null)
+        run(id, job) { download(id, job, item, video, height) }
+    }
+
+    fun file(id: String): File? = jobs[id]?.file
+
+    /** Descarga la última versión de yt-dlp, si la hay. */
+    fun update() {
+        worker.execute {
+            runCatching {
+                prepare()
+                YoutubeDL.updateYoutubeDL(context)
+            }.onFailure { Log.w(TAG, "actualizar yt-dlp", it) }
+        }
     }
 
     fun state(id: String): String = jobs[id]?.state ?: failed("El vídeo ya no está disponible.")
@@ -62,22 +85,17 @@ class Extractor(private val context: Context) {
     }
 
     fun open(id: String): WebResourceResponse? {
-        val file = jobs[id]?.file ?: return null
-        val type = when (file.extension) {
-            "webm" -> "video/webm"
-            "mov" -> "video/quicktime"
-            else -> "video/mp4"
-        }
+        val file = file(id) ?: return null
         val headers = mapOf("Content-Length" to file.length().toString(), "Cache-Control" to "no-store")
-        return WebResourceResponse(type, null, 200, "OK", headers, file.inputStream())
+        return WebResourceResponse(typeOf(file), null, 200, "OK", headers, file.inputStream())
     }
 
-    private fun run(id: String, job: Job, url: String) {
-        if (job.cancelled) return
+    private fun run(id: String, job: Job, step: () -> Unit) = worker.execute {
+        if (job.cancelled) return@execute
         try {
             prepare()
             try {
-                download(id, job, url)
+                step()
             } catch (e: Exception) {
                 // las webs cambian a menudo: si falla sin motivo claro, lo reintenta con el último yt-dlp
                 if (job.cancelled || explain(e) != UNKNOWN) throw e
@@ -85,35 +103,66 @@ class Extractor(private val context: Context) {
                 job.state = working(null, "update")
                 if (YoutubeDL.updateYoutubeDL(context) != YoutubeDL.UpdateStatus.DONE || job.cancelled) throw e
                 job.state = working(null, null)
-                job.folder.deleteRecursively()
-                download(id, job, url)
+                step()
             }
         } catch (e: Exception) {
-            if (job.cancelled) return
+            if (job.cancelled) return@execute
             Log.e(TAG, "extracción", e)
             job.state = failed(explain(e))
         }
     }
 
-    private fun download(id: String, job: Job, url: String) {
+    private fun request(url: String) = YoutubeDLRequest(url)
+        .addOption("--no-playlist")
+        .addOption("--socket-timeout", "20")
+
+    private fun find(id: String, job: Job) {
+        // --ignore-errors: un vídeo que falla no impide elegir los demás de la página
+        val output = YoutubeDL.execute(
+            request(job.url).addOption("--dump-json").addOption("--ignore-errors").addOption("-I", "1:$MAX_CHOICES"), id
+        ).out
+        val found = output.lines().filter { it.startsWith("{") }.map(::JSONObject)
+        val videos = found.filterNot { it.optBoolean("is_live") || it.optString("live_status") == "is_upcoming" }
+        if (videos.isEmpty()) throw IllegalStateException(if (found.isEmpty()) "no video" else "is_live")
         job.folder.mkdirs()
-        val title = File(job.folder, "title.txt")
-        val request = YoutubeDLRequest(url)
+        videos.forEachIndexed { i, info -> info(job, i).writeText(info.toString()) }
+        job.videos = videos.map(::describe)
+        job.state = JSONObject().put("status", "choose").put("videos", JSONArray(job.videos)).toString()
+    }
+
+    private fun info(job: Job, item: Int) = File(job.folder, "info-$item.json")
+
+    /** Lo que la página necesita para que se elija un vídeo y su resolución. */
+    private fun describe(info: JSONObject): JSONObject {
+        val formats = info.optJSONArray("formats") ?: JSONArray()
+        val heights = (0 until formats.length()).map(formats::getJSONObject)
+            .filter { it.optString("vcodec") != "none" && it.optInt("height") > 0 && !it.optBoolean("has_drm") }
+            .map { minOf(it.getInt("height"), it.optInt("width").takeIf { w -> w > 0 } ?: Int.MAX_VALUE) }
+            .distinct().sortedDescending()
+        val direct = info.text("protocol") in setOf("http", "https")
+        return JSONObject()
+            .put("title", info.text("title") ?: "video")
+            .put("duration", info.optDouble("duration").takeIf { it > 0 } ?: JSONObject.NULL)
+            .put("thumbnail", info.text("thumbnail") ?: JSONObject.NULL)
+            // si no hay miniatura, la página enseña un fotograma del propio archivo
+            .put("preview", info.text("url").takeIf { direct } ?: JSONObject.NULL)
+            .put("heights", JSONArray(heights))
+    }
+
+    private fun download(id: String, job: Job, item: Int, video: JSONObject, height: Int) {
+        val request = request(job.url)
+            // reutiliza lo ya encontrado; si los enlaces han caducado, yt-dlp vuelve a abrir la página
+            .addOption("--load-info-json", info(job, item).path)
+            .addOption("-I", "${item + 1}")
             .addOption("-o", "${job.folder}/video.%(ext)s")
-            // H.264 y AAC siempre que existan: es lo que abre el WebView de cualquier móvil
+            // H.264 y AAC si existen en la resolución elegida: es lo que abre el WebView de cualquier móvil
             .addOption("-f", "bv*+ba/b")
-            .addOption("-S", "vcodec:h264,res:1080,acodec:aac")
+            .addOption("-S", "res:${if (height > 0) height else 1080},vcodec:h264,acodec:aac")
             .addOption("--merge-output-format", "mp4")
             .addOption("--remux-video", "webm>webm/mov>mov/mp4")
-            .addOption("--no-playlist")
-            .addOption("-I", "1")
-            .addOption("--match-filters", "!is_live & live_status!=?is_upcoming")
             .addOption("--max-filesize", "${MAX_MB}M")
-            .addOption("--socket-timeout", "20")
             .addOption("--newline")
             .addOption("--progress-template", "download:$MARK %(info.vcodec)s %(progress._percent_str)s")
-            .addOption("--print-to-file", "%(title)s")
-            .addOption(title.path)
         val output = YoutubeDL.execute(request, id) { _, _, line ->
             if (line.startsWith(MARK)) {
                 val (codec, percent) = line.removePrefix(MARK).trim().split(Regex("\\s+"), 2)
@@ -126,7 +175,7 @@ class Extractor(private val context: Context) {
         job.file = file
         job.state = JSONObject()
             .put("status", "ready")
-            .put("title", title.takeIf { it.exists() }?.readLines()?.firstOrNull { it.isNotBlank() } ?: "video")
+            .put("title", video.getString("title"))
             .put("ext", file.extension)
             .toString()
     }
@@ -135,7 +184,14 @@ class Extractor(private val context: Context) {
         private const val TAG = "Extractor"
         private const val MARK = "[mp4agif]"
         private const val MAX_MB = 500
+        private const val MAX_CHOICES = 12
         private const val UNKNOWN = "No se ha podido extraer el vídeo de ese enlace."
+
+        fun typeOf(file: File) = when (file.extension) {
+            "webm" -> "video/webm"
+            "mov" -> "video/quicktime"
+            else -> "video/mp4"
+        }
 
         private fun working(progress: Double?, kind: String?) = JSONObject()
             .put("status", "working")
@@ -143,11 +199,14 @@ class Extractor(private val context: Context) {
             .put("kind", kind ?: JSONObject.NULL)
             .toString()
 
+        /** optString devuelve "null" cuando el valor es null. */
+        private fun JSONObject.text(name: String) = if (isNull(name)) null else getString(name)
+
         private fun failed(message: String) = JSONObject().put("status", "error").put("error", message).toString()
 
         private val reasons = listOf(
             "larger than max-filesize" to "El vídeo pesa más de $MAX_MB MB, que es el máximo.",
-            "does not pass filter" to "Es una emisión en directo: solo se pueden traer vídeos terminados.",
+            "is_live" to "Es una emisión en directo: solo se pueden traer vídeos terminados.",
             "drm" to "Este vídeo está protegido contra copia (DRM) y no se puede extraer.",
             "rate.?limit|too many requests|http error 429" to "La web está limitando las descargas. Prueba más tarde.",
             "private|log ?in|sign in|cookies|members.only" to "La web no deja ver este vídeo sin iniciar sesión, o es privado.",

@@ -31,10 +31,12 @@ Para instalarla, pulsa «Instalar» al final de la página. En iPhone/iPad: Comp
 La carpeta `android/` contiene una app con la misma página dentro, que además extrae los vídeos de un enlace en el propio móvil (con [youtubedl-android](https://github.com/yausername/youtubedl-android)), sin servidor. Necesita Android 10 o posterior.
 
 - Pega el enlace en la app, o usa Compartir → «MP4 a GIF» desde YouTube, el navegador u otra app.
+- Si el vídeo tiene varias resoluciones, o la página varios vídeos, se elige cuál traer. Lo mismo ocurre al usar el servidor.
+- «Buscar actualizaciones», al final de la página, instala la última versión publicada en [Releases](https://github.com/mr-santazos/mp4-a-gif/releases) sin desinstalar nada.
 - Los resultados se guardan en la galería, en la carpeta «MP4 a GIF».
 - Si una web cambia y la extracción falla, la app descarga la última versión de yt-dlp y lo reintenta.
 
-Se instala desde un archivo APK. La mayoría de los móviles usan la versión `arm64-v8a`; los más antiguos, `armeabi-v7a`. Para compilarla hacen falta el SDK de Android y JDK 21:
+Se instala con el APK de [Releases](https://github.com/mr-santazos/mp4-a-gif/releases/latest). La mayoría de los móviles usan la versión `arm64-v8a`; los más antiguos, `armeabi-v7a`. Para compilarla hacen falta el SDK de Android y JDK 21:
 
 ```sh
 cd android
@@ -43,7 +45,7 @@ SIGNING_PROPERTIES=/ruta/signing.properties ./gradlew assembleRelease
 
 Pruebas en un dispositivo o emulador: `./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.url=https://…` (el enlace de un vídeo).
 
-Los APK quedan en `android/app/build/outputs/apk/release/`. Android solo deja actualizar la app si se firma siempre con la misma clave, que no está en el repositorio. Antes de publicar una versión, sube `versionCode` en `android/app/build.gradle.kts`.
+Los APK quedan en `android/app/build/outputs/apk/release/`. Android solo deja actualizar la app si se firma siempre con la misma clave, que no está en el repositorio. Para publicar una versión, sube `versionCode` y `versionName` en `android/app/build.gradle.kts` y crea una release con la etiqueta `v` + `versionName` y los APK `mp4-a-gif-<versión>-<abi>.apk`: la app los busca con ese nombre.
 
 youtubedl-android tiene licencia GPL-3.0, que se aplica también al APK que se distribuya.
 
@@ -78,7 +80,8 @@ El servidor no pide contraseña: quien conozca la dirección puede usarlo. Solo 
 ### Límites
 
 - No funciona con vídeos protegidos con DRM (Netflix, etc.), privados, en directo o que exijan iniciar sesión.
-- Se elige H.264 de hasta 1080p cuando existe, porque lo abren todos los navegadores.
+- Se prefiere H.264, porque lo abren todos los navegadores. Las resoluciones altas pueden venir solo en otros formatos.
+- Solo aparecen los vídeos que yt-dlp encuentra en la página. Los que un reproductor carga con JavaScript en webs que yt-dlp no conoce pueden faltar.
 - Vimeo suele exigir iniciar sesión, así que muchos de sus vídeos no se pueden traer.
 - YouTube y otras webs suelen bloquear los servidores alojados en la nube; desde tu ordenador falla menos.
 - Las webs cambian a menudo. Si un enlace deja de funcionar, repite el `pip install -U` (o reconstruye la imagen con `--no-cache`).

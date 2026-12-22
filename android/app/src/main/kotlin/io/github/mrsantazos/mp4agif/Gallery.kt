@@ -7,6 +7,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import android.util.Log
+import java.io.File
 import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -44,6 +45,15 @@ class Gallery(private val resolver: ContentResolver) {
     } catch (e: Exception) {
         Log.e("Gallery", "write", e)
         false
+    }
+
+    /** Copia un archivo entero, sin pasar por la página. */
+    fun save(file: File, name: String, type: String): Boolean {
+        val id = begin(name, type)
+        val item = items[id] ?: return false
+        val copied = runCatching { file.inputStream().use { it.copyTo(item.out) } }
+            .onFailure { Log.e("Gallery", "save", it) }
+        return end(id, copied.isSuccess)
     }
 
     /** Publica el archivo, o lo borra si algo ha fallado. */

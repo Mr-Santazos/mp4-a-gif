@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var extractor: Extractor
     private lateinit var gallery: Gallery
+    private lateinit var updater: Updater
     private val sharedLink = AtomicReference<String>()
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
@@ -35,6 +36,7 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         extractor = Extractor(applicationContext)
         gallery = Gallery(contentResolver)
+        updater = Updater(this)
         web = WebView(this)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
@@ -59,6 +61,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         extractor.close()
+        updater.close()
         (web.parent as ViewGroup).removeView(web)
         web.destroy()
         super.onDestroy()
@@ -153,8 +156,18 @@ class MainActivity : Activity() {
     private inner class Bridge {
         @JavascriptInterface fun start(url: String) = extractor.start(url)
         @JavascriptInterface fun state(id: String) = extractor.state(id)
+        @JavascriptInterface fun pick(id: String, item: Int, height: Int) = extractor.pick(id, item, height)
         @JavascriptInterface fun cancel(id: String) = extractor.cancel(id)
         @JavascriptInterface fun takeSharedLink(): String? = sharedLink.getAndSet(null)
+        @JavascriptInterface fun saveOriginal(id: String, name: String) =
+            extractor.file(id)?.let { gallery.save(it, name, Extractor.typeOf(it)) } ?: false
+        @JavascriptInterface fun version() = updater.current
+        @JavascriptInterface fun updateState() = updater.state
+        @JavascriptInterface fun updateInstall() = updater.install()
+        @JavascriptInterface fun updateCheck() {
+            updater.check()
+            extractor.update()
+        }
         @JavascriptInterface fun saveBegin(name: String, type: String) = gallery.begin(name, type)
         @JavascriptInterface fun saveChunk(id: String, base64: String) = gallery.write(id, base64)
         @JavascriptInterface fun saveEnd(id: String, ok: Boolean) = gallery.end(id, ok)
