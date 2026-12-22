@@ -5,9 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.view.View
 import android.view.ViewGroup
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -28,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var gallery: Gallery
     private lateinit var updater: Updater
     private val sharedLink = AtomicReference<String>()
+    private val browsedPage = AtomicReference<String>()
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,7 +46,7 @@ class MainActivity : Activity() {
 
         val root = FrameLayout(this)
         root.addView(web)
-        root.setOnApplyWindowInsetsListener(::keepClearOfBars)
+        root.keepClearOfBars()
         setContentView(root)
         if (savedInstanceState == null) readSharedLink(intent)
         web.loadUrl(HOME)
@@ -79,17 +78,6 @@ class MainActivity : Activity() {
         if (intent.action != Intent.ACTION_SEND) return
         val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
         Regex("https?://\\S+").find(text)?.let { sharedLink.set(it.value) }
-    }
-
-    private fun keepClearOfBars(view: View, insets: WindowInsets): WindowInsets {
-        if (android.os.Build.VERSION.SDK_INT >= 30) {
-            val i = insets.getInsets(
-                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
-            )
-            view.setPadding(i.left, i.top, i.right, i.bottom)
-            return WindowInsets.CONSUMED
-        }
-        return view.onApplyWindowInsets(insets)
     }
 
     private inner class Client : WebViewClient() {
@@ -140,6 +128,11 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == BROWSE) {
+            browsedPage.set(data?.getStringExtra(BrowserActivity.PAGE) ?: return)
+            web.evaluateJavascript("window.takeBrowsedPage&&takeBrowsedPage()", null)
+            return
+        }
         if (requestCode != PICK_VIDEOS) return super.onActivityResult(requestCode, resultCode, data)
         val clip = data?.clipData
         val uris = when {
@@ -154,7 +147,14 @@ class MainActivity : Activity() {
     /** Lo que index.html ve como window.Android. */
     @Suppress("unused")
     private inner class Bridge {
-        @JavascriptInterface fun start(url: String) = extractor.start(url)
+        /** page: lo que devuelve [takeBrowsedPage], o una cadena vacía si el enlace se ha pegado. */
+        @JavascriptInterface fun start(url: String, page: String) = extractor.start(url, page)
+        @JavascriptInterface fun takeBrowsedPage(): String? = browsedPage.getAndSet(null)
+        @JavascriptInterface fun clearSessions() = Cookies.clear()
+        @JavascriptInterface fun browse(url: String) = runOnUiThread {
+            val intent = Intent(this@MainActivity, BrowserActivity::class.java).putExtra(BrowserActivity.URL, url)
+            @Suppress("DEPRECATION") startActivityForResult(intent, BROWSE)
+        }
         @JavascriptInterface fun state(id: String) = extractor.state(id)
         @JavascriptInterface fun pick(id: String, item: Int, height: Int) = extractor.pick(id, item, height)
         @JavascriptInterface fun cancel(id: String) = extractor.cancel(id)
@@ -176,5 +176,6 @@ class MainActivity : Activity() {
     private companion object {
         const val HOME = "https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/index.html"
         const val PICK_VIDEOS = 1
+        const val BROWSE = 2
     }
 }

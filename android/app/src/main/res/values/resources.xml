@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MP4 a GIF</string>
+    <string name="close">Cerrar</string>
+    <string name="browser_hint">Inicia sesión si la web lo pide, pulsa «play» en el vídeo y después este botón.</string>
+    <string name="use_page">Buscar el vídeo en esta página</string>
+    <plurals name="use_videos">
+        <item quantity="one">Traer el vídeo detectado</item>
+        <item quantity="many">Elegir entre %d vídeos detectados</item>
+        <item quantity="other">Elegir entre %d vídeos detectados</item>
+    </plurals>
     <color name="red">#e4002b</color>
     <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
         <item name="android:windowNoTitle">true</item>

@@ -1,10 +1,12 @@
 package io.github.mrsantazos.mp4agif
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import android.webkit.WebResourceResponse
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,7 +17,7 @@ import java.util.concurrent.Executors
 
 /** Extrae el vídeo de un enlace con yt-dlp, en el propio móvil. Hace lo mismo que server/server.py. */
 class Extractor(private val context: Context) {
-    private class Job(val url: String, val folder: File) {
+    private class Job(val url: String, val page: JSONObject?, val folder: File) {
         @Volatile var state = working(null, null)
         @Volatile var file: File? = null
         @Volatile var cancelled = false
@@ -41,9 +43,9 @@ class Extractor(private val context: Context) {
     }
 
     /** Busca los vídeos de la página. Cuando el estado pasa a «choose», se sigue con [pick]. */
-    fun start(url: String): String {
+    fun start(url: String, page: String = ""): String {
         val id = UUID.randomUUID().toString()
-        val job = Job(url, File(root, id))
+        val job = Job(url, page.takeIf { it.isNotEmpty() }?.let(::JSONObject), File(root, id))
         jobs[id] = job
         run(id, job) { find(id, job) }
         return id
@@ -112,19 +114,68 @@ class Extractor(private val context: Context) {
         }
     }
 
-    private fun request(url: String) = YoutubeDLRequest(url)
-        .addOption("--no-playlist")
-        .addOption("--socket-timeout", "20")
+    private fun request(job: Job, urls: List<String>): YoutubeDLRequest {
+        job.folder.mkdirs()
+        val request = YoutubeDLRequest(urls).addOption("--no-playlist").addOption("--socket-timeout", "20")
+        Cookies.forUrls(urls)?.let {
+            val file = File(job.folder, "cookies.txt")
+            file.writeText(it)
+            request.addOption("--cookies", file.path)
+        }
+        return request
+    }
+
+    private fun dump(id: String, request: YoutubeDLRequest): List<JSONObject> {
+        // --ignore-errors: un vídeo que falla no impide elegir los demás de la página
+        request.addOption("--dump-json").addOption("--ignore-errors").addOption("-I", "1:$MAX_CHOICES")
+        return YoutubeDL.execute(request, id).out.lines().filter { it.startsWith("{") }.map(::JSONObject)
+    }
+
+    /** Lo que encuentra yt-dlp en la dirección de la página. */
+    private fun findInPage(id: String, job: Job): List<JSONObject> = try {
+        dump(id, request(job, listOf(job.url)))
+    } catch (e: YoutubeDLException) {
+        val host = Uri.parse(job.url).host.orEmpty()
+        if (job.cancelled || !Regex("(^|\\.)(x|twitter)\\.com$").containsMatchIn(host)) throw e
+        // la vía pública que usa X para los tuits insertados en otras webs: no necesita sesión
+        try {
+            dump(id, request(job, listOf(job.url)).addOption("--extractor-args", "twitter:api=syndication"))
+        } catch (_: YoutubeDLException) {
+            throw e
+        }
+    }
+
+    /** Los vídeos que ha pedido la página mientras estaba abierta en [BrowserActivity]. */
+    private fun findPlayed(id: String, job: Job): List<JSONObject> {
+        val page = job.page ?: return emptyList()
+        val media = page.getJSONArray("media").let { list -> (0 until list.length()).map(list::getJSONObject) }
+        val found = media.groupBy { it.text("referer") }.flatMap { (referer, items) ->
+            val request = request(job, items.map { it.getString("url") }).addOption("--user-agent", page.getString("agent"))
+            if (referer != null) request.addOption("--referer", referer)
+            try {
+                dump(id, request)
+            } catch (e: YoutubeDLException) {
+                if (job.cancelled) throw e
+                Log.w(TAG, "vídeo detectado", e)
+                emptyList()
+            }
+        }
+        // una lista HLS y cada una de sus resoluciones se detectan por separado: basta con la lista
+        val variants = found.filter { formats(it).size > 1 }.flatMap { info -> formats(info).map { it.text("url") } }.toSet()
+        return found.filter { formats(it).size > 1 || it.text("url") !in variants }
+            .onEach { info -> page.text("title")?.takeIf(String::isNotBlank)?.let { info.put("title", it) } }
+    }
 
     private fun find(id: String, job: Job) {
-        // --ignore-errors: un vídeo que falla no impide elegir los demás de la página
-        val output = YoutubeDL.execute(
-            request(job.url).addOption("--dump-json").addOption("--ignore-errors").addOption("-I", "1:$MAX_CHOICES"), id
-        ).out
-        val found = output.lines().filter { it.startsWith("{") }.map(::JSONObject)
+        val inPage = runCatching { findInPage(id, job) }
+        if (job.cancelled) return
+        val known = inPage.getOrDefault(emptyList())
+        // si yt-dlp conoce la web, su resultado es mejor que lo detectado
+        val found = if (known.any { it.text("extractor_key") != "Generic" }) known
+        else (findPlayed(id, job) + known).distinctBy { it.text("url") ?: it.text("id") }.take(MAX_CHOICES)
+        if (found.isEmpty()) inPage.getOrThrow()
         val videos = found.filterNot { it.optBoolean("is_live") || it.optString("live_status") == "is_upcoming" }
         if (videos.isEmpty()) throw IllegalStateException(if (found.isEmpty()) "no video" else "is_live")
-        job.folder.mkdirs()
         videos.forEachIndexed { i, info -> info(job, i).writeText(info.toString()) }
         job.videos = videos.map(::describe)
         job.state = JSONObject().put("status", "choose").put("videos", JSONArray(job.videos)).toString()
@@ -134,8 +185,7 @@ class Extractor(private val context: Context) {
 
     /** Lo que la página necesita para que se elija un vídeo y su resolución. */
     private fun describe(info: JSONObject): JSONObject {
-        val formats = info.optJSONArray("formats") ?: JSONArray()
-        val heights = (0 until formats.length()).map(formats::getJSONObject)
+        val heights = formats(info)
             .filter { it.optString("vcodec") != "none" && it.optInt("height") > 0 && !it.optBoolean("has_drm") }
             .map { minOf(it.getInt("height"), it.optInt("width").takeIf { w -> w > 0 } ?: Int.MAX_VALUE) }
             .distinct().sortedDescending()
@@ -147,13 +197,19 @@ class Extractor(private val context: Context) {
             // si no hay miniatura, la página enseña un fotograma del propio archivo
             .put("preview", info.text("url").takeIf { direct } ?: JSONObject.NULL)
             .put("heights", JSONArray(heights))
+            .put("index", info.optInt("playlist_index", 1))
+    }
+
+    private fun formats(info: JSONObject): List<JSONObject> {
+        val formats = info.optJSONArray("formats") ?: JSONArray()
+        return (0 until formats.length()).map(formats::getJSONObject)
     }
 
     private fun download(id: String, job: Job, item: Int, video: JSONObject, height: Int) {
-        val request = request(job.url)
+        val request = request(job, listOf(job.url))
             // reutiliza lo ya encontrado; si los enlaces han caducado, yt-dlp vuelve a abrir la página
             .addOption("--load-info-json", info(job, item).path)
-            .addOption("-I", "${item + 1}")
+            .addOption("-I", "${video.getInt("index")}")
             .addOption("-o", "${job.folder}/video.%(ext)s")
             // H.264 y AAC si existen en la resolución elegida: es lo que abre el WebView de cualquier móvil
             .addOption("-f", "bv*+ba/b")
@@ -209,7 +265,7 @@ class Extractor(private val context: Context) {
             "is_live" to "Es una emisión en directo: solo se pueden traer vídeos terminados.",
             "drm" to "Este vídeo está protegido contra copia (DRM) y no se puede extraer.",
             "rate.?limit|too many requests|http error 429" to "La web está limitando las descargas. Prueba más tarde.",
-            "private|log ?in|sign in|cookies|members.only" to "La web no deja ver este vídeo sin iniciar sesión, o es privado.",
+            "private|log ?in|logged.?in|sign in|cookies|members.only" to "La web no deja ver este vídeo sin iniciar sesión, o es privado.",
             "not available in your|geo.?restrict" to "Este vídeo no está disponible en tu país.",
             "unsupported url|no video|no media" to "No se ha encontrado ningún vídeo en ese enlace.",
             "unavailable|removed|http error 404|http error 410" to "El vídeo ya no existe o no está disponible.",

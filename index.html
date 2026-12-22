@@ -131,6 +131,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,#drop:focus-visibl
     <form id="lform" novalidate>
       <input id="lurl" type="url" inputmode="url" enterkeyhint="go" autocomplete="off" placeholder="https://…" aria-describedby="lmsg">
       <button id="lgo">Traer vídeo</button>
+      <button class="alt hide" id="lopen" type="button">Abrir la página</button>
       <button class="alt hide" id="ladd" type="button">Unir al actual</button>
       <button class="alt hide" id="lcancel" type="button">Cancelar</button>
     </form>
@@ -229,6 +230,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,#drop:focus-visibl
   <section class="inst hide" id="upd">
     <div style="grid-column:1/3"><h2>Actualizaciones</h2><p id="utext" role="status"></p></div>
     <button id="ubtn">Buscar actualizaciones</button>
+    <p style="grid-column:1/3">Si has iniciado sesión en alguna web desde «Abrir la página», la app la recuerda para los siguientes enlaces.</p>
+    <button class="alt" id="uses">Cerrar esas sesiones</button>
   </section>
 
   <section class="inst" id="inst">
@@ -520,7 +523,7 @@ async function readBody(r,label){
 }
 // Quién extrae el vídeo: la app de Android o server/server.py. Los dos informan igual del avance
 const nativeSource={
-  create:async url=>native.start(url),state:async id=>JSON.parse(native.state(id)),pick:async(id,item,height)=>native.pick(id,item,height),
+  create:async(url,page)=>native.start(url,page||''),state:async id=>JSON.parse(native.state(id)),pick:async(id,item,height)=>native.pick(id,item,height),
   file:(id,signal)=>fetch('/video/'+id,{signal}),drop:id=>native.cancel(id),
   // el archivo se queda en el móvil mientras el vídeo esté abierto, para guardar el original sin pasarlo por la página
   keep:id=>({save:name=>native.saveOriginal(id,name),release:()=>native.cancel(id)})};
@@ -561,8 +564,8 @@ function chooseVideo(videos,signal){
     $('lok').onclick=()=>{const item=+L.querySelector(':checked').value;res({item,height:videos[item].heights.length?+R.value:0})};
   }).finally(()=>{$('lpick').classList.add('hide');L.textContent=''});
 }
-async function extractLink(src,url,signal){
-  const id=await src.create(url);let kept=false;
+async function extractLink(src,url,signal,page){
+  const id=await src.create(url,page);let kept=false;
   try{
     for(;;){
       signal.throwIfAborted();
@@ -594,17 +597,21 @@ async function direct(url,signal){
   }catch(e){if(signal.aborted)throw e}
   return null;
 }
-async function addLink(replace){
-  if(link)return;
+function readLink(){
   let url=$('lurl').value.trim();if(url&&!/^[a-z][a-z\d+.-]*:/i.test(url))url='https://'+url;
   let ok=false;try{ok=!/\s/.test(url)&&/^https?:$/.test(new URL(url).protocol)}catch(e){}
-  if(!ok){lsay('Pega un enlace completo, por ejemplo https://…',true);$('lurl').focus();return}
+  if(!ok){lsay('Pega un enlace completo, por ejemplo https://…',true);$('lurl').focus();return null}
+  return url;
+}
+async function addLink(replace,page){
+  if(link)return;
+  const url=readLink();if(!url)return;
   link=new AbortController();const{signal}=link;
   $('lgo').disabled=true;$('lcancel').classList.remove('hide');renderClips();lsay('Buscando el vídeo en la página…');
   let f=null;
   try{
     const base=native?null:await findServer(signal),src=native?nativeSource:base?serverSource(base,signal):null;
-    f=src?await extractLink(src,url,signal):await direct(url,signal);
+    f=src?await extractLink(src,url,signal,page):await direct(url,signal);
     if(!f){
       lsay('Desde aquí solo se pueden traer enlaces directos a un archivo de vídeo, si su web lo permite. Para páginas como YouTube o TikTok hace falta la app de Android. ',true);
       const a=document.createElement('a');a.href=LHELP;a.target='_blank';a.rel='noopener';a.textContent='Cómo hacerlo';a.style.color='inherit';$('lmsg').append(a);return}
@@ -615,11 +622,16 @@ async function addLink(replace){
     else lsay('El vídeo se ha extraído, pero tu navegador no puede abrirlo.',true);
   }catch(e){
     if(signal.aborted)lsay('Cancelado.');
-    else{lsay(e instanceof LinkError?e.message:'No se ha podido traer el vídeo. Vuelve a intentarlo.',true);if(!(e instanceof LinkError))console.error(e)}
+    else{lsay((e instanceof LinkError?e.message:'No se ha podido traer el vídeo. Vuelve a intentarlo.')+(native&&!page?' Prueba con «Abrir la página»: inicia sesión si te lo pide y pulsa «play» en el vídeo.':''),true);if(!(e instanceof LinkError))console.error(e)}
   }finally{if(f&&f.original)f.original.release();link=null;lprog(null);$('lgo').disabled=false;$('lcancel').classList.add('hide');renderClips()}
 }
 $('lform').onsubmit=e=>{e.preventDefault();addLink(true)};
 $('ladd').onclick=()=>addLink(false);
+// Navegador de la app de Android: para iniciar sesión, o para que la página cargue el vídeo
+$('lopen').classList.toggle('hide',!native);
+$('lopen').onclick=()=>{if(link)return;const url=readLink();if(url)native.browse(url)};
+window.takeBrowsedPage=()=>{const p=native&&native.takeBrowsedPage();if(!p)return;$('lurl').value=JSON.parse(p).url;addLink(true,p)};
+$('uses').onclick=()=>{native.clearSessions();$('uses').textContent='Sesiones cerradas'};
 $('lcancel').onclick=()=>link&&link.abort();
 $('orig').onclick=async()=>{const c=clips[active];if(!c)return;
   if(native){
