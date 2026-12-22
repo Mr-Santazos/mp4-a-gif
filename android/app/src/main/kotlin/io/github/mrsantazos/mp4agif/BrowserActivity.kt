@@ -7,6 +7,7 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
 import android.os.Message
 import android.text.TextUtils
 import android.view.Gravity
@@ -27,13 +28,15 @@ import org.json.JSONObject
 
 /**
  * Navegador para las webs que piden iniciar sesión o que solo cargan el vídeo al pulsar «play».
- * Apunta los vídeos que pide la página y los devuelve a [MainActivity]. Las webs no tienen acceso a nada de la app.
+ * Apunta los vídeos que pide la página y los devuelve a [MainActivity]. Con [PHOTOS], en vez de eso recopila en [Photos]
+ * las fotos de todas las páginas por las que se pase. Las webs no tienen acceso a nada de la app.
  */
 class BrowserActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var address: TextView
     private lateinit var button: Button
     private val media = MediaRequests()
+    private var photos: PhotoCollector? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,8 +47,16 @@ class BrowserActivity : Activity() {
         web.settings.setSupportMultipleWindows(true) // para poder bloquear las ventanas emergentes
         web.webViewClient = Client()
         web.webChromeClient = object : WebChromeClient() {
-            override fun onCreateWindow(view: WebView, dialog: Boolean, gesture: Boolean, result: Message) = false
+            override fun onCreateWindow(view: WebView, dialog: Boolean, gesture: Boolean, result: Message): Boolean {
+                // muchas galerías abren cada foto en otra ventana: aquí se abre en esta
+                if (photos != null && gesture) view.requestFocusNodeHref(Handler(mainLooper) {
+                    it.data.getString("url")?.takeIf { url -> url.startsWith("http") }?.let(view::loadUrl)
+                    true
+                }.obtainMessage())
+                return false
+            }
         }
+        if (intent.getBooleanExtra(PHOTOS, false)) photos = PhotoCollector(web, scroll = false) { _, _ -> showCount() }
 
         val padding = (12 * resources.displayMetrics.density).toInt()
         address = TextView(this).apply {
@@ -62,14 +73,14 @@ class BrowserActivity : Activity() {
             })
         }
         val hint = TextView(this).apply {
-            text = getString(R.string.browser_hint)
+            text = getString(if (photos != null) R.string.photos_hint else R.string.browser_hint)
             setPadding(padding, padding / 2, padding, 0)
         }
         button = Button(this).apply {
             backgroundTintList = ColorStateList.valueOf(getColor(R.color.red))
             setTextColor(Color.WHITE)
             isAllCaps = false
-            setOnClickListener { useThisPage() }
+            setOnClickListener { if (photos != null) finish() else useThisPage() }
         }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -81,6 +92,7 @@ class BrowserActivity : Activity() {
         })
         showCount()
         web.loadUrl(intent.getStringExtra(URL)!!)
+        photos?.start()
     }
 
     override fun onPause() {
@@ -89,6 +101,7 @@ class BrowserActivity : Activity() {
     }
 
     override fun onDestroy() {
+        photos?.stop()
         (web.parent as LinearLayout).removeView(web)
         web.destroy()
         super.onDestroy()
@@ -100,6 +113,11 @@ class BrowserActivity : Activity() {
     }
 
     private fun showCount() {
+        if (photos != null) {
+            val n = Photos.list.count()
+            button.text = if (n == 0) getString(R.string.photos_back) else resources.getQuantityString(R.plurals.use_photos, n, n)
+            return
+        }
         val n = media.list().size
         button.text = if (n == 0) getString(R.string.use_page) else resources.getQuantityString(R.plurals.use_videos, n, n)
     }
@@ -114,7 +132,8 @@ class BrowserActivity : Activity() {
 
     private inner class Client : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-            if (request.method == "GET" && media.add(request.url.toString(), request.requestHeaders)) {
+            photos?.request(request)
+            if (photos == null && request.method == "GET" && media.add(request.url.toString(), request.requestHeaders)) {
                 runOnUiThread(::showCount)
             }
             return null
@@ -122,6 +141,7 @@ class BrowserActivity : Activity() {
 
         override fun onPageStarted(view: WebView, url: String, icon: Bitmap?) {
             media.clear()
+            photos?.pageStarted(url)
             showCount()
             address.text = url
         }
@@ -143,5 +163,6 @@ class BrowserActivity : Activity() {
     companion object {
         const val URL = "url"
         const val PAGE = "page"
+        const val PHOTOS = "photos"
     }
 }

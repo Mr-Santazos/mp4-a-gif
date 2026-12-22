@@ -9,6 +9,16 @@
         <item quantity="many">Elegir entre %d vídeos detectados</item>
         <item quantity="other">Elegir entre %d vídeos detectados</item>
     </plurals>
+    <string name="photos_hint">Navega por la web o inicia sesión: las fotos que vayan apareciendo se recopilan solas.</string>
+    <string name="photos_back">Volver a la lista de fotos</string>
+    <plurals name="use_photos">
+        <item quantity="one">Ver la foto recopilada</item>
+        <item quantity="many">Ver las %d fotos recopiladas</item>
+        <item quantity="other">Ver las %d fotos recopiladas</item>
+    </plurals>
+    <string name="downloading_photos">Descargando fotos</string>
+    <string name="photos_saved">Tus fotos están en la galería</string>
+    <string name="photos_not_saved">No se han podido descargar las fotos</string>
     <string name="converting">Convirtiendo</string>
     <string name="converted">Tu conversión está lista</string>
     <string name="not_converted">No se ha podido convertir</string>

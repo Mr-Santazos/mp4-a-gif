@@ -34,12 +34,23 @@ La carpeta `android/` contiene una app con la misma página dentro, que además 
 - Pega el enlace en la app, o usa Compartir → «MP4 a GIF» desde YouTube, el navegador u otra app.
 - Si el vídeo tiene varias resoluciones, o la página varios vídeos, se elige cuál traer. Lo mismo ocurre al usar el servidor.
 - «Abrir la página» muestra la web dentro de la app. Sirve para los vídeos que solo se cargan al pulsar «play» (la app detecta el archivo que pide el reproductor) y para las webs que exigen iniciar sesión, como Instagram o X.
+- La pestaña «Fotos» descarga de una vez las fotos de una web: ver [Fotos de una web](#fotos-de-una-web).
 - Las sesiones iniciadas ahí se quedan en el móvil y se usan también con los enlaces pegados. Se borran con «Cerrar esas sesiones», al final de la página.
 - «Buscar actualizaciones», al final de la página, instala la última versión publicada en [Releases](https://github.com/mr-santazos/mp4-a-gif/releases) sin desinstalar nada.
 - Convierte con el ffmpeg incluido, con los archivos en disco: el tamaño no depende de la memoria del navegador, sino del espacio libre. El vídeo elegido se copia mientras se convierte.
 - La conversión sigue al cambiar de aplicación o apagar la pantalla, con el avance en una notificación.
 - Los resultados se guardan en la galería, en la carpeta «MP4 a GIF».
 - Si una web cambia y la extracción falla, la app descarga la última versión de yt-dlp y lo reintenta.
+
+### Fotos de una web
+
+- «Buscar fotos» abre el enlace sin mostrarlo, baja por la página para que se carguen todas las imágenes (hasta dos minutos) y las enseña para elegir. Las pequeñas, como los iconos, quedan aparte.
+- «Abrir la página» muestra la web para navegar o iniciar sesión. Las fotos que van apareciendo se añaden a la lista, también al pasar de una página a otra.
+- Se guarda la versión más grande que ofrezca la web, en la carpeta «MP4 a GIF/nombre de la web» de la galería. La descarga sigue al cambiar de aplicación.
+- Al compartir un enlace con la app mientras está abierta la pestaña «Fotos», se buscan sus fotos en vez del vídeo.
+- Solo salen las fotos que la web llega a cargar: en un carrusel hay que pasarlas, y en un álbum, abrirlo. No funciona con webs sin cifrar (`http://`).
+
+La web se examina con `android/app/src/main/assets/photos.js`.
 
 Se instala con el APK de [Releases](https://github.com/mr-santazos/mp4-a-gif/releases/latest). La mayoría de los móviles usan la versión `arm64-v8a`; los más antiguos, `armeabi-v7a`. Para compilarla hacen falta el SDK de Android y JDK 21:
 

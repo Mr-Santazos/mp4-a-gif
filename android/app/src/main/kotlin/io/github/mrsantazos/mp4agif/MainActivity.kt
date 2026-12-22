@@ -21,6 +21,7 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.webkit.WebViewAssetLoader
+import org.json.JSONArray
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 
@@ -31,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var converter: Converter
     private lateinit var gallery: Gallery
     private lateinit var updater: Updater
+    private lateinit var photoSearch: PhotoSearch
     private val sharedLink = AtomicReference<String>()
     private val pickedFiles = AtomicReference("[]")
     private val browsedPage = AtomicReference<String>()
@@ -55,6 +57,8 @@ class MainActivity : Activity() {
         val root = FrameLayout(this)
         root.addView(web)
         root.keepClearOfBars()
+        Photos.init(this)
+        photoSearch = PhotoSearch(this, root)
         setContentView(root)
         if (savedInstanceState == null) readSharedLink(intent)
         web.loadUrl(HOME)
@@ -80,6 +84,7 @@ class MainActivity : Activity() {
         converter.close()
         extractor.close()
         updater.close()
+        photoSearch.close()
         (web.parent as ViewGroup).removeView(web)
         web.destroy()
         super.onDestroy()
@@ -87,10 +92,8 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // sale de la pantalla completa de la página; si no la hay, deja la app detrás sin perder el vídeo
-        web.evaluateJavascript(
-            "(()=>{const b=document.querySelector('.fsw.fs .fsx');if(b)b.click();return !!b})()"
-        ) { if (it != "true") moveTaskToBack(true) }
+        // sale de la pantalla completa o de «Fotos»; si no hay de dónde salir, deja la app detrás sin perder el vídeo
+        web.evaluateJavascript("!!(window.goBack&&goBack())") { if (it != "true") moveTaskToBack(true) }
     }
 
     private fun readSharedLink(intent: Intent) {
@@ -104,6 +107,7 @@ class MainActivity : Activity() {
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this@MainActivity))
             .addPathHandler("/video/") { id -> extractor.file(id)?.let(::serve) }
             .addPathHandler("/result/") { id -> converter.file(id)?.let(::serve) }
+            .addPathHandler("/photo/") { id -> Photos.thumb(id) }
             .addPathHandler("/preview/") { id -> converter.previewFile(id)?.let(::serve) }
             .build()
 
@@ -154,6 +158,11 @@ class MainActivity : Activity() {
             web.evaluateJavascript("window.takeBrowsedPage&&takeBrowsedPage()", null)
             return
         }
+        if (requestCode == BROWSE_PHOTOS) {
+            Photos.measure()
+            web.evaluateJavascript("window.followPhotos&&followPhotos()", null)
+            return
+        }
         if (requestCode != PICK_VIDEOS) return super.onActivityResult(requestCode, resultCode, data)
         val clip = data?.clipData
         val uris = when {
@@ -178,6 +187,28 @@ class MainActivity : Activity() {
             val intent = Intent(this@MainActivity, BrowserActivity::class.java).putExtra(BrowserActivity.URL, url)
             @Suppress("DEPRECATION") startActivityForResult(intent, BROWSE)
         }
+        @JavascriptInterface fun photosSearch(url: String) {
+            // antes de volver a la página, que pregunta el estado enseguida
+            photoSearch.prepare()
+            runOnUiThread { photoSearch.start(url) }
+        }
+        @JavascriptInterface fun photosStop() = runOnUiThread { photoSearch.finish() }
+        /** Abre la web para navegar. Las fotos se añaden a las que ya hubiera. */
+        @JavascriptInterface fun photosBrowse(url: String) = runOnUiThread {
+            photoSearch.finish()
+            val intent = Intent(this@MainActivity, BrowserActivity::class.java)
+                .putExtra(BrowserActivity.URL, url).putExtra(BrowserActivity.PHOTOS, true)
+            @Suppress("DEPRECATION") startActivityForResult(intent, BROWSE_PHOTOS)
+        }
+        @JavascriptInterface fun photosState() = Photos.state(photoSearch.state)
+        @JavascriptInterface fun photosList() = Photos.describe()
+        @JavascriptInterface fun photosClear() = Photos.clear()
+        /** ids: los de las fotos elegidas, en JSON. */
+        @JavascriptInterface fun photosDownload(ids: String) {
+            runOnUiThread(::askForNotifications)
+            Photos.download(JSONArray(ids).let { list -> (0 until list.length()).map(list::getInt) })
+        }
+        @JavascriptInterface fun photosCancel() = Photos.cancelDownload()
         @JavascriptInterface fun state(id: String) = extractor.state(id)
         @JavascriptInterface fun pick(id: String, item: Int, height: Int) = extractor.pick(id, item, height)
         @JavascriptInterface fun cancel(id: String) = extractor.cancel(id)
@@ -225,5 +256,6 @@ class MainActivity : Activity() {
         const val PICK_VIDEOS = 1
         const val BROWSE = 2
         const val NOTIFICATIONS = 3
+        const val BROWSE_PHOTOS = 4
     }
 }

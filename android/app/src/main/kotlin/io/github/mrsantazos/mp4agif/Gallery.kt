@@ -20,8 +20,8 @@ class Gallery(private val resolver: ContentResolver) {
 
     private val items = ConcurrentHashMap<String, Item>()
 
-    /** Devuelve un identificador, o una cadena vacía si no se puede guardar. */
-    fun begin(name: String, type: String): String = try {
+    /** album: una carpeta dentro de la de la app. Devuelve un identificador, o una cadena vacía si no se puede guardar. */
+    fun begin(name: String, type: String, album: String = ""): String = try {
         val isImage = type.startsWith("image/")
         val volume = MediaStore.VOLUME_EXTERNAL_PRIMARY
         val folder = if (isImage) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_MOVIES
@@ -30,7 +30,7 @@ class Gallery(private val resolver: ContentResolver) {
             ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, type)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/MP4 a GIF")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/MP4 a GIF/$album")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             })!!
         val id = UUID.randomUUID().toString()
@@ -69,8 +69,8 @@ class Gallery(private val resolver: ContentResolver) {
     private fun state(status: String, progress: Double) =
         JSONObject().put("status", status).put("progress", progress).toString()
 
-    fun save(file: File, name: String, type: String, onProgress: (Long) -> Unit = {}): Boolean {
-        val id = begin(name, type)
+    fun save(file: File, name: String, type: String, album: String = "", onProgress: (Long) -> Unit = {}): Boolean {
+        val id = begin(name, type, album)
         val item = items[id] ?: return false
         val copied = runCatching { file.inputStream().use { copy(it, item.out, onProgress) } }
             .onFailure { Log.e("Gallery", "save", it) }
