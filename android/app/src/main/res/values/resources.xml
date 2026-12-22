@@ -9,6 +9,13 @@
         <item quantity="many">Elegir entre %d vídeos detectados</item>
         <item quantity="other">Elegir entre %d vídeos detectados</item>
     </plurals>
+    <string name="converting">Convirtiendo</string>
+    <string name="converted">Tu conversión está lista</string>
+    <string name="not_converted">No se ha podido convertir</string>
+    <string name="extracting">Trayendo el vídeo</string>
+    <string name="saved">Guardado en la galería</string>
+    <string name="channel_running">Conversiones en marcha</string>
+    <string name="channel_finished">Conversiones terminadas</string>
     <color name="red">#e4002b</color>
     <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
         <item name="android:windowNoTitle">true</item>

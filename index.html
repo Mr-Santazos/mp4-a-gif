@@ -220,8 +220,9 @@ button:focus-visible,select:focus-visible,input:focus-visible,#drop:focus-visibl
       <div class="big" id="rsize"></div>
       <p class="sum" id="rinfo"></p>
       <button id="dl">Descargar</button>
+      <div class="bar hide" id="dlbar"><i></i></div>
+      <p class="sum hide" id="dlmsg" role="status"></p>
       <button class="alt" id="fsr">Ver a pantalla completa</button>
-      <p class="sum hide" id="dlmsg"></p>
       <button id="next">Convertir otro vídeo con estos ajustes</button>
       <button class="alt" id="again">Ajustar y volver a convertir</button>
     </div>
@@ -356,7 +357,7 @@ onmessage=e=>{const m=e.data;q=q.then(()=>handle(m)).catch(err=>postMessage({t:'
 {
 const $=id=>document.getElementById(id);
 const v=$('v'),drop=$('drop'),file=$('file'),ts=$('ts'),te=$('te'),fps=$('fps'),go=$('go');
-let dur=0,gifUrl=null,gifBlob=null,busy=false,cancel=false,worker=null,dl=null,clips=[],active=-1,ready=false,addMode=false;
+let dur=0,gifUrl=null,busy=false,cancel=false,worker=null,dl=null,clips=[],active=-1,ready=false,addMode=false,keepSettings=false;
 const NOTE={gif:'El GIF solo admite 256 colores por fotograma. Con paleta propia en cada fotograma y tramado, la diferencia apenas se nota, pero no es cero.',png:'Cada fotograma se guarda píxel a píxel, idéntico al vídeo. Se ve en cualquier navegador moderno, WhatsApp y Telegram lo tratan como imagen fija.',mp4:'Vídeo H.264 con el tramo, el zoom y el giro elegidos (y los vídeos unidos, si hay varios), con su audio (a otra velocidad, el tono del audio también cambia). Se vuelve a codificar: en «Máxima» la diferencia con el original no se aprecia.'};
 const GOTXT={gif:'Convertir a GIF',png:'Crear PNG animado',mp4:'Crear MP4'};
 const num=x=>parseFloat(String(x).replace(',','.'));
@@ -413,14 +414,28 @@ cbox.addEventListener('wheel',e=>{e.preventDefault();const f=e.deltaY>0?1.08:1/1
 
 // App de Android (android/): extrae los vídeos en el propio móvil y guarda los resultados en la galería
 const native=window.Android||null;
-if(native)dl={done:'Guardado en la galería.',async save({filename,data}){
+if(native)dl={done:'Está en la galería, en la carpeta «MP4 a GIF».',async save({filename,data},onProgress){
+  if(!data)return followCopy(native.saveResult(result.id,filename),onProgress);
   const h=native.saveBegin(filename,data.type);let ok=!!h;
   for(let o=0;ok&&o<data.size;o+=1<<20){
+    onProgress(o/data.size);
     const b64=await new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(f.result.slice(f.result.indexOf(',')+1));f.onerror=()=>rej(f.error);f.readAsDataURL(data.slice(o,o+(1<<20)))});
     ok=native.saveChunk(h,b64)}
   if(h)ok=native.saveEnd(h,ok)&&ok;
   if(!ok)throw new Error('save')}};
 (async()=>{try{if(window.claude&&window.claude.use)dl=await window.claude.use('downloads')}catch(e){dl=null}})();
+
+// ---- Avance de la conversión, con el tiempo que queda según el ritmo de los últimos segundos ----
+const left=s=>s<60?`${Math.max(1,Math.ceil(s/5)*5)} s`:s<3600?`${Math.floor(s/60)} min${s<600&&Math.round(s%60/10)%6?` ${Math.round(s%60/10)*10} s`:''}`:`${Math.floor(s/3600)} h ${Math.round(s%3600/60)} min`;
+let pace=[],eta='',etaAt=0;
+function startProgress(){pace=[];eta='';etaAt=0;$('prog').classList.remove('hide');closeResult();$('pb').style.width='0';$('pt').textContent='Preparando…'}
+function progress(done,total){
+  const now=performance.now(),p=done/total;$('pb').style.width=p*100+'%';
+  pace.push([now,p]);while(pace.length>2&&now-pace[1][0]>15000)pace.shift();
+  const[t0,p0]=pace[0];
+  if(now-t0>2000&&p>p0&&now-etaAt>1000){eta=' · quedan ~'+(left((1-p)*(now-t0)/(p-p0)/1000));etaAt=now}
+  $('pt').textContent=p>=1?'Terminando…':`Fotograma ${done} de ${total}${eta}`;
+}
 
 // ---- Vídeos (uno o varios, que se unen en orden) ----
 const FULL={x:0,y:0,w:1,h:1};
@@ -449,7 +464,7 @@ function probe(f){return new Promise(res=>{
     try{const t=await lastFrameTime(e);if(t!==null){c.vend=Math.min(e.duration,t);c.vok=true}}catch(_){}
     out(c)};
   e.src=u})}
-async function addFiles(list,replace){
+async function addFiles(list,replace,keep){
   const fs=[...list].filter(isVid);if(!fs.length){$('sum').textContent='Ese archivo no parece un vídeo.';return}
   $('sum').textContent=fs.length>1?'Cargando vídeos…':'Cargando vídeo…';
   const got=[];for(const f of fs){const c=await probe(f);if(c)got.push(c)}
@@ -457,13 +472,15 @@ async function addFiles(list,replace){
   got.forEach(c=>{c.a=0;c.b=c.dur});
   const prev=active>=0?clips[active]:null;
   if(replace||!clips.length){
-    if(prev&&got.length===1){const c=got[0];c.a=Math.min(prev.a,Math.max(0,c.dur-0.1));c.b=Math.min(prev.b,c.dur);if(c.b-c.a<0.1)c.b=Math.min(c.dur,c.a+0.1)}
-    else if(!prev&&got.length===1&&$('fmt').value!=='mp4')got[0].b=Math.min(got[0].dur,6);
-    const old=clips;clips=got;active=-1;$('res').style.display='none';select(0);old.forEach(freeClip);
+    // el tramo solo se conserva con «Convertir otro vídeo con estos ajustes», y si se había recortado
+    if(keep&&prev&&got.length===1&&(prev.a>0.05||prev.b<prev.dur-0.05)){const c=got[0];c.a=Math.min(prev.a,Math.max(0,c.dur-0.1));c.b=Math.min(prev.b,c.dur);if(c.b-c.a<0.1)c.b=Math.min(c.dur,c.a+0.1)}
+    else if(got.length===1&&$('fmt').value!=='mp4')got[0].b=Math.min(got[0].dur,6);
+    if(prev&&!keep){crop={...FULL};$('cropon').checked=false;setRot(0)}
+    const old=clips;clips=got;active=-1;closeResult();select(0);old.forEach(freeClip);
   }else{clips.push(...got);renderClips();upd()}
   return true;
 }
-const freeClip=c=>{URL.revokeObjectURL(c.url);if(c.file.original)c.file.original.release()};
+const freeClip=c=>{URL.revokeObjectURL(c.url);if(c.file.original)c.file.original.release();else if(native&&c.file.source)native.forgetFile(c.file.source)};
 function select(i){
   if(i<0||i>=clips.length)return;active=i;ready=false;fpsS=[];lmt=null;$('fpsd').classList.add('hide');
   $('omsg').classList.add('hide');v.src=clips[i].url;v.dataset.name=clips[i].name;renderClips();
@@ -490,12 +507,18 @@ v.addEventListener('loadedmetadata',()=>{
 });
 v.addEventListener('error',()=>{if(active>=0)$('sum').textContent='Tu navegador no puede abrir este vídeo. Prueba con un MP4 en H.264.'});
 
-drop.onclick=()=>{addMode=false;file.click()};
-drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();addMode=false;file.click()}};
-file.onchange=()=>{const l=[...file.files];file.value='';addFiles(l,!addMode)};
-$('other').onclick=e=>{e.preventDefault();if(!busy){addMode=false;file.click()}};
-$('addv').onclick=()=>{if(!busy){addMode=true;file.click()}};
-$('next').onclick=()=>{if(!busy){addMode=false;file.click()}};
+const choose=(add,keep)=>{if(!busy){addMode=add;keepSettings=keep;file.click()}};
+drop.onclick=()=>choose(false,false);
+drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(false,false)}};
+file.onchange=()=>{const l=[...file.files];file.value='';if(!l.length)return;
+  if(native){
+    // la app convierte el archivo original: aquí se empareja cada uno con el que ella conoce
+    const known=JSON.parse(native.pickedFiles());
+    if(known.length===l.length&&l.every((f,i)=>known[i].size<0||known[i].size===f.size))l.forEach((f,i)=>{f.source=known[i].id})}
+  addFiles(l,!addMode,keepSettings)};
+$('other').onclick=e=>{e.preventDefault();choose(false,false)};
+$('addv').onclick=()=>choose(true,false);
+$('next').onclick=()=>choose(false,true);
 ['dragenter','dragover'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
 ['dragleave','drop'].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
 document.addEventListener('drop',e=>{const l=[...e.dataTransfer.files];if(l.length&&!busy)addFiles(l,!clips.length)});
@@ -526,7 +549,9 @@ const nativeSource={
   create:async(url,page)=>native.start(url,page||''),state:async id=>JSON.parse(native.state(id)),pick:async(id,item,height)=>native.pick(id,item,height),
   file:(id,signal)=>fetch('/video/'+id,{signal}),drop:id=>native.cancel(id),
   // el archivo se queda en el móvil mientras el vídeo esté abierto, para guardar el original sin pasarlo por la página
-  keep:id=>({save:name=>native.saveOriginal(id,name),release:()=>native.cancel(id)})};
+  keep:id=>({id,save:name=>native.saveOriginal(id,name),release:()=>native.cancel(id)})};
+// Guardar en la galería una copia de un archivo de la app. Falla si no se puede
+async function followCopy(copy,onProgress){for(;;){const s=JSON.parse(native.saveState(copy));if(s.status==='done')return;if(s.status!=='working')throw new Error('save');onProgress(s.progress);await pause(150)}}
 function serverSource(base,signal){
   const api=async(path,opt)=>{let r,d;
     try{r=await fetch(base+'/api/videos'+path,opt);d=await r.json()}catch(e){if(signal.aborted)throw e;throw new LinkError('Se ha perdido la conexión con el servidor. Vuelve a intentarlo.')}
@@ -575,8 +600,9 @@ async function extractLink(src,url,signal,page){
       if(j.status==='ready'){
         const r=await src.file(id,signal);if(!r.ok)throw new LinkError('El vídeo ya no está disponible. Vuelve a intentarlo.');
         const name=([...j.title.replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').trim()].slice(0,80).join('')||'video')+'.'+j.ext;
-        const f=new File(await readBody(r,'Trayendo el vídeo…'),name,{type:{webm:'video/webm',mov:'video/quicktime'}[j.ext]||'video/mp4'});
-        if(src.keep){f.original=src.keep(id);kept=true}
+        // en la app ya está en el móvil: como Blob, el WebView lo guarda en disco si es grande
+        const f=new File(src.keep?[await r.blob()]:await readBody(r,'Trayendo el vídeo…'),name,{type:{webm:'video/webm',mov:'video/quicktime'}[j.ext]||'video/mp4'});
+        if(src.keep){f.original=src.keep(id);f.source=id;kept=true}
         return f;
       }
       lprog(j.progress);
@@ -635,8 +661,8 @@ $('uses').onclick=()=>{native.clearSessions();$('uses').textContent='Sesiones ce
 $('lcancel').onclick=()=>link&&link.abort();
 $('orig').onclick=async()=>{const c=clips[active];if(!c)return;
   if(native){
-    const m=$('omsg'),b=$('orig');m.className='sum';m.textContent='Guardando el original…';b.disabled=true;await pause(50);
-    let ok=false;try{ok=c.file.original.save(c.file.name)}catch(e){console.error(e)}
+    const m=$('omsg'),b=$('orig');m.className='sum';m.textContent='Guardando el original…';b.disabled=true;
+    let ok=false;try{await followCopy(c.file.original.save(c.file.name),p=>{m.textContent=`Guardando el original… ${Math.round(p*100)} %`});ok=true}catch(e){console.error(e)}
     b.disabled=false;m.className=ok?'sum':'warn';m.textContent=ok?'Original guardado en la galería, en la carpeta «MP4 a GIF».':'No se ha podido guardar. Comprueba que queda espacio en el móvil.';return}
   const a=document.createElement('a');a.href=c.url;a.download=c.file.name;document.body.appendChild(a);a.click();a.remove()};
 
@@ -650,10 +676,11 @@ function outDims(){
   const Wu=Math.max(16,Math.min(want||r.vw,r.vw)),Hu=Math.max(16,Math.round(Wu*sh/sw));
   let[W,H]=rot()%180?[Hu,Wu]:[Wu,Hu];if($('fmt').value==='mp4'){W-=W%2;H-=H%2}return{W,H,Wu,Hu,sw,sh};
 }
+// Tamaño con el que un vídeo de esa proporción cabe en el resultado
+function fit(ratio,W,H){return Math.abs(ratio*H/W-1)<=0.01?[W,H]:ratio>W/H?[W,W/ratio]:[H*ratio,H]}
 function paint(cx,src,clip,W,H){
   const r=rot(),[Wu,Hu]=r%180?[H,W]:[W,H],c=cropOn()?crop:FULL,vw=clip?clip.vw:src.videoWidth,vh=clip?clip.vh:src.videoHeight;
-  const sx=c.x*vw,sy=c.y*vh,sw=c.w*vw,sh=c.h*vh,ra=sw/sh,ta=Wu/Hu;let dw=Wu,dh=Hu;
-  if(Math.abs(ra-ta)/ta>0.01){if(ra>ta)dh=Wu/ra;else dw=Hu*ra}
+  const sx=c.x*vw,sy=c.y*vh,sw=c.w*vw,sh=c.h*vh,[dw,dh]=fit(sw/sh,Wu,Hu);
   cx.save();cx.fillStyle='#000';cx.fillRect(0,0,W,H);
   if(r===90){cx.translate(W,0);cx.rotate(Math.PI/2)}else if(r===180){cx.translate(W,H);cx.rotate(Math.PI)}else if(r===270){cx.translate(0,H);cx.rotate(-Math.PI/2)}
   cx.drawImage(src,sx,sy,sw,sh,(Wu-dw)/2,(Hu-dh)/2,dw,dh);cx.restore();
@@ -665,7 +692,8 @@ function plan(fm){
     else for(let k=0;c.a+k/f<e-1e-6;k++)t.push(Math.min(c.a+(k+0.5)/f,e-0.001));
     return{c,t}});
 }
-document.querySelectorAll('#rotc button').forEach(b=>b.onclick=()=>{$('rotc').dataset.r=b.dataset.r;document.querySelectorAll('#rotc button').forEach(x=>x.classList.toggle('on',x===b));cropUI()});
+const setRot=r=>{$('rotc').dataset.r=r;document.querySelectorAll('#rotc button').forEach(x=>x.classList.toggle('on',+x.dataset.r===+r))};
+document.querySelectorAll('#rotc button').forEach(b=>b.onclick=()=>{setRot(b.dataset.r);cropUI()});
 function upd(){
   let a=+ts.value,b=+te.value;
   setv($('tso'),nf(a));setv($('teo'),nf(b));setv($('fpso'),nf(+fps.value));
@@ -678,7 +706,7 @@ function upd(){
   if(cropOn()){const z=(rot()%180?H:W)/sw;$('cinfo').innerHTML=`Zona <b>${Math.round(sw)}×${Math.round(outDims().sh)}</b> px → salida <b>${W}×${H}</b> px`+(z>1.01?` (ampliada ×${nf(z)}). Al ampliar no se gana detalle: los píxeles se interpolan.`:'')}
   const w=$('warn');let msg='';
   if(clips.some(c=>c.b-c.a<0.1))msg='En cada vídeo, el final tiene que ir después del inicio.';
-  else if(n*W*H>4e8)msg='Es mucho trabajo: tardará varios minutos y el archivo será muy grande. Si el navegador se queda sin memoria, acorta los tramos.';
+  else if(n*W*H>4e8)msg='Es mucho trabajo: tardará varios minutos y el archivo será muy grande.'+(canNative()?'':' Si el navegador se queda sin memoria, acorta los tramos.');
   else if(fm!=='mp4'&&fps.value*sp>50)msg='Más de 50 fotogramas por segundo efectivos: muchos visores no lo reproducen a esa velocidad.';
   else if(clips.length>1&&clips.some(c=>Math.abs((c.vw/c.vh)/(clips[0].vw/clips[0].vh)-1)>0.01))msg='Los vídeos tienen distinta proporción: el tamaño lo marca el primero y los demás se encajan con bandas negras.';
   w.textContent=msg;w.classList.toggle('hide',!msg);go.disabled=busy||clips.some(c=>c.b-c.a<0.1);
@@ -687,7 +715,7 @@ function upd(){
 ts.oninput=()=>{if(+ts.value>+te.value-0.1)ts.value=Math.max(0,+te.value-0.1);v.currentTime=+ts.value;upd()};
 te.oninput=()=>{if(+te.value<+ts.value+0.1)te.value=Math.min(dur,+ts.value+0.1);v.currentTime=endPos();upd()};
 $('fmt').addEventListener('input',()=>{const m=$('fmt').value;document.querySelectorAll('.gifo').forEach(x=>x.classList.toggle('hide',m!=='gif'));document.querySelectorAll('.mp4o').forEach(x=>x.classList.toggle('hide',m!=='mp4'));$('fmtnote').textContent=NOTE[m];upd()});
-if(typeof VideoEncoder==='undefined'){$('fmt').options[2].disabled=true;$('fmt').options[2].text+=' (no disponible en este navegador)'}
+if(typeof VideoEncoder==='undefined'&&!native){$('fmt').options[2].disabled=true;$('fmt').options[2].text+=' (no disponible en este navegador)'}
 if(typeof CompressionStream==='undefined'){$('fmt').options[1].disabled=true}
 $('fmtnote').textContent=NOTE.gif;
 fps.addEventListener('input',()=>{fps.value=Math.round(+fps.value)});
@@ -742,7 +770,7 @@ const seek=t=>new Promise(r=>{
 
 async function convertImg(){
   busy=true;vfcMiss=0;cancel=false;go.disabled=true;v.pause();v.controls=false;
-  $('prog').classList.remove('hide');$('res').style.display='none';$('pb').style.width='0';$('pt').textContent='Preparando…';await checkEnds();
+  startProgress();await checkEnds();
   const fm=$('fmt').value,f=+fps.value,sp=spd(),{W,H}=outDims(),P=plan(fm),total=P.reduce((s,p)=>s+p.t.length,0),tot=total/f;
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d',{willReadFrequently:true});cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';
   const blobUrl=URL.createObjectURL(new Blob([$('wk').textContent],{type:'text/javascript'}));
@@ -750,7 +778,7 @@ async function convertImg(){
   let encoded=0,waiters=[];
   const result=new Promise((res,rej)=>{
     worker.onmessage=e=>{const m=e.data;
-      if(m.t==='err')rej(m.msg);else if(m.t==='p'){encoded=m.n;$('pb').style.width=(encoded/total*100)+'%';$('pt').textContent=`Fotograma ${encoded} de ${total}`;waiters.splice(0).forEach(w=>w())}
+      if(m.t==='err')rej(m.msg);else if(m.t==='p'){encoded=m.n;progress(encoded,total);waiters.splice(0).forEach(w=>w())}
       else if(m.t==='done')res(m.parts)};
     worker.onerror=ev=>rej(ev);
   });
@@ -771,7 +799,8 @@ async function convertImg(){
     }
     worker.postMessage({t:'end'});
     const parts=await Promise.race([result,new Promise((_,rj)=>{const c=setInterval(()=>{if(cancel){clearInterval(c);rj('cancel')}},200);result.finally(()=>clearInterval(c))})]);
-    showResult(new Blob(parts,{type:fm==='png'?'image/png':'image/gif'}),fm,(clips.length>1?`${clips.length} vídeos unidos · `:'')+`${total} fotogramas · ${W}×${H} px · ${fmt(tot/sp)}${$('loop').checked?' · en bucle':''}`);
+    const data=new Blob(parts,{type:fm==='png'?'image/png':'image/gif'});
+    showResult({ext:fm,size:data.size,data},data,(clips.length>1?`${clips.length} vídeos unidos · `:'')+`${total} fotogramas · ${W}×${H} px · ${fmt(tot/sp)}${$('loop').checked?' · en bucle':''}`);
   }catch(err){
     $('pt').textContent=err==='cancel'?'Cancelado.':'Algo falló al convertir. Prueba con menos fotogramas o menor ancho.';
   }finally{
@@ -798,17 +827,27 @@ function commit(el){
 });
 document.querySelectorAll('#spc button').forEach(b=>b.onclick=()=>{$('sp').value=nf(+b.dataset.v);upd()});
 
-function showResult(blob,fm,info){
-  if(gifUrl)URL.revokeObjectURL(gifUrl);
-  gifBlob=blob;gifBlob.ext=fm;gifUrl=URL.createObjectURL(blob);
+// El resultado: {ext,size} más el Blob que ha creado la página (data) o el id del archivo que ha creado la app
+let result=null;
+function closeResult(){
+  $('res').style.display='none';
+  // ocultar un vídeo no lo para: seguiría sonando y ocupando el decodificador
+  const o=$('outv');o.pause();o.removeAttribute('src');o.load();$('out').removeAttribute('src');
+  if(gifUrl)URL.revokeObjectURL(gifUrl);gifUrl=null;
+  if(result&&result.id)native.convertCancel(result.id);result=null;
+}
+function showResult(r,preview,info){
+  const fm=r.ext;closeResult();result=r;
   $('rtitle').textContent={gif:'Tu GIF está listo',png:'Tu PNG animado está listo',mp4:'Tu vídeo MP4 está listo'}[fm];
-  $('dl').textContent={gif:'Descargar GIF',png:'Descargar PNG animado',mp4:'Descargar MP4'}[fm];
-  const isV=fm==='mp4',o=$('out'),ov=$('outv');
-  o.classList.toggle('hide',isV);ov.classList.toggle('hide',!isV);
-  if(isV){o.removeAttribute('src');ov.src=gifUrl}else{ov.pause();ov.removeAttribute('src');ov.load();o.src=gifUrl}
-  $('rsize').textContent=kb(blob.size);$('rinfo').textContent=info;$('dlmsg').classList.add('hide');
+  dlLabel();$('dl').disabled=false;$('dl').className='';$('dlbar').classList.add('hide');
+  const isV=fm==='mp4';$('ow').classList.toggle('hide',!preview);$('fsr').classList.toggle('hide',!preview);
+  $('out').classList.toggle('hide',isV);$('outv').classList.toggle('hide',!isV);
+  if(preview){gifUrl=URL.createObjectURL(preview);$(isV?'outv':'out').src=gifUrl}
+  else info+='. Es demasiado grande para verlo aquí, pero puedes descargarlo';
+  $('rsize').textContent=kb(r.size);$('rinfo').textContent=info;$('dlmsg').classList.add('hide');
   $('res').style.display='grid';$('res').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});
 }
+const dlLabel=()=>{$('dl').textContent={gif:'Descargar GIF',png:'Descargar PNG animado',mp4:'Descargar MP4'}[result.ext]};
 async function audioCodec(){
   if(typeof AudioEncoder==='undefined'||typeof OfflineAudioContext==='undefined')return null;
   for(const[codec,m]of[['mp4a.40.2','aac'],['opus','opus']]){const c={codec,sampleRate:48000,numberOfChannels:2,bitrate:m==='aac'?256000:192000};
@@ -824,8 +863,7 @@ async function clipAudio(c,sp,len){
 }
 async function convertMp4(){
   busy=true;vfcMiss=0;cancel=false;go.disabled=true;v.pause();v.controls=false;
-  $('prog').classList.remove('hide');$('res').style.display='none';$('pb').style.width='0';$('pt').textContent='Preparando…';
-  await checkEnds();
+  startProgress();await checkEnds();
   const f=+fps.value,sp=spd(),{W,H}=outDims(),P=plan('mp4'),total=P.reduce((s,p)=>s+p.t.length,0),tot=total/f*sp;
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d');cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';
   let venc=null,aenc=null,err=null,withAudio=false;
@@ -867,11 +905,12 @@ async function convertMp4(){
         await seek(t);paint(cx,vx,p.c,W,H);
         const fr=new VideoFrame(cv,{timestamp:Math.round(i*1e6/f),duration:Math.round(1e6/f)});
         venc.encode(fr,{keyFrame:i%gop===0});fr.close();i++;
-        $('pb').style.width=(i/total*100)+'%';$('pt').textContent=`Fotograma ${i} de ${total}`;
+        progress(i,total);
       }
     }
     await venc.flush();if(err)throw err;venc.close();venc=null;muxer.finalize();
-    showResult(new Blob([muxer.target.buffer],{type:'video/mp4'}),'mp4',(clips.length>1?`${clips.length} vídeos unidos · `:'')+`${total} fotogramas · ${W}×${H} px · ${nf(f)} fps · ${fmt(tot/sp)} · ${withAudio?'con audio':'sin audio'}${$('aud').checked&&!withAudio?' (no hay audio o el navegador no puede codificarlo)':''}`);
+    const data=new Blob([muxer.target.buffer],{type:'video/mp4'});
+    showResult({ext:'mp4',size:data.size,data},data,(clips.length>1?`${clips.length} vídeos unidos · `:'')+`${total} fotogramas · ${W}×${H} px · ${nf(f)} fps · ${fmt(tot/sp)} · ${withAudio?'con audio':'sin audio'}${$('aud').checked&&!withAudio?' (no hay audio o el navegador no puede codificarlo)':''}`);
   }catch(e){
     $('pt').textContent=e==='cancel'?'Cancelado.':e==='nocodec'?'Tu navegador no puede crear vídeo H.264 a este tamaño. Prueba con un ancho menor.':'Algo falló al crear el MP4. Prueba con tramos más cortos o un ancho menor.';
     if(e!=='cancel')console.error(e);
@@ -882,7 +921,44 @@ async function convertMp4(){
     upd();
   }
 }
-const convert=()=>$('fmt').value==='mp4'?convertMp4():convertImg();
+// En la app de Android convierte ffmpeg, con los archivos en disco: no usa la memoria del WebView y sigue al cambiar de aplicación
+const canNative=()=>!!native&&clips.length>0&&clips.every(c=>c.file.source);
+async function convertNative(){
+  busy=true;cancel=false;go.disabled=true;v.pause();v.controls=false;startProgress();
+  let id=null;
+  try{
+    await checkEnds();
+    const fm=$('fmt').value,f=+fps.value,sp=spd(),{W,H,Wu,Hu}=outDims(),P=plan(fm),total=P.reduce((s,p)=>s+p.t.length,0),z=cropOn()?crop:FULL;
+    // en MP4 el ancho y el alto se redondean a pares después de girar
+    const[bw,bh]=rot()%180?[H,W]:[W,H];
+    const spec={format:fm,width:bw,height:bh,rotation:rot(),fps:f,speed:sp,frames:total,loop:$('loop').checked,colors:+$('col').value,dither:$('dith').checked,quality:$('q').value,audio:$('aud').checked,
+      clips:P.map(({c})=>{const[w,h]=fit(z.w*c.vw/(z.h*c.vh),bw,bh);return{source:c.file.source,start:c.a,end:c.b,...z,width:Math.max(2,Math.round(w)),height:Math.max(2,Math.round(h))}})};
+    if(cancel)throw 'cancel';
+    id=native.convert(JSON.stringify(spec));
+    let s;
+    for(;;){
+      s=JSON.parse(native.convertState(id));
+      if(cancel)throw 'cancel';
+      if(s.status==='error')throw new LinkError(s.error);
+      if(s.status==='ready')break;
+      if(s.kind==='convert')progress(s.frame,total);
+      else{$('pt').textContent=s.kind==='copy'?`Leyendo el vídeo… ${Math.round(s.progress*100)} %`:'Preparando…';$('pb').style.width=s.kind==='copy'?s.progress*100+'%':'0'}
+      await pause(300);
+    }
+    // una imagen se abre entera en memoria; un vídeo, no
+    let preview=null;
+    if(s.size<(fm==='mp4'?1<<30:150<<20))try{const r=await fetch('/result/'+id);if(r.ok)preview=await r.blob()}catch(e){console.error(e)}
+    if(cancel)throw 'cancel';
+    showResult({ext:fm,size:s.size,id},preview,(clips.length>1?`${clips.length} vídeos unidos · `:'')+`${total} fotogramas · ${W}×${H} px · ${fmt(fm==='mp4'?total/f:total/f/sp)}`);id=null;
+  }catch(e){
+    $('pt').textContent=e==='cancel'?'Cancelado.':e instanceof LinkError&&e.message||'Algo ha fallado al convertir. Vuelve a intentarlo.';
+    if(e!=='cancel')console.error(e);
+  }finally{
+    if(id)native.convertCancel(id);
+    busy=false;v.controls=!cropOn();startPreview();if(result)$('prog').classList.add('hide');upd();
+  }
+}
+const convert=()=>canNative()?convertNative():$('fmt').value==='mp4'?convertMp4():convertImg();
 // fps del vídeo, medidos mientras se reproduce la vista previa
 let fpsS=[],lmt=null,lpf=null;
 const SNAP=[23.976,24,25,29.97,30,48,50,59.94,60];
@@ -932,14 +1008,22 @@ const regSW=()=>{try{if('serviceWorker' in navigator)navigator.serviceWorker.reg
 if(ownSite)regSW();else if(!SERVER&&!native)findServer(new AbortController().signal).then(b=>{if(b){ownSite=true;regSW()}});
 go.onclick=convert;
 $('cancel').onclick=()=>{cancel=true;$('prog').classList.add('hide')};
-$('again').onclick=()=>window.scrollTo({top:0,behavior:'smooth'});
+$('again').onclick=()=>{$('outv').pause();window.scrollTo({top:0,behavior:'smooth'})};
+// al cambiar de aplicación, el resultado no se queda sonando
+document.addEventListener('visibilitychange',()=>{if(document.hidden)$('outv').pause()});
 $('dl').onclick=async()=>{
-  if(!gifBlob)return;const m=$('dlmsg');
-  if(!dl){const a=document.createElement('a');a.href=gifUrl;a.download=outName()+'.'+gifBlob.ext;document.body.appendChild(a);a.click();a.remove();
-    m.textContent='Si no se ha descargado, mantén pulsada la imagen (o clic derecho → Guardar imagen).';m.classList.remove('hide');return}
-  try{await dl.save({filename:outName()+'.'+gifBlob.ext,data:gifBlob});m.textContent=dl.done||'Archivo guardado.'}
-  catch(e){const c=e&&e.code;m.textContent=c==='declined'?'Descarga cancelada.':c==='rate_limited'?'Espera un momento y vuelve a intentarlo.':c==='host_unavailable'?'Esta app no puede guardar archivos: abre la página en un navegador, o mantén pulsado el GIF.':'No se pudo descargar. Mantén pulsado el GIF para guardarlo.'}
-  m.classList.remove('hide');
+  const r=result;if(!r)return;const m=$('dlmsg'),b=$('dl'),bar=$('dlbar'),filename=outName()+'.'+r.ext;
+  const say=(t,bad)=>{m.textContent=t;m.className=bad?'warn':'sum'};
+  if(!dl){const a=document.createElement('a');a.href=gifUrl;a.download=filename;document.body.appendChild(a);a.click();a.remove();
+    b.textContent='✓ Descarga iniciada';setTimeout(()=>{if(result===r)dlLabel()},4000);
+    say('Se guarda en la carpeta de descargas. Si no aparece, mantén pulsado el resultado (o clic derecho → Guardar).');return}
+  b.disabled=true;b.textContent='Guardando…';m.classList.add('hide');bar.firstElementChild.style.width='0';bar.classList.remove('hide');
+  let ok=false,why='';
+  try{await dl.save({filename,data:r.data},p=>{if(result===r){b.textContent=`Guardando… ${Math.round(p*100)} %`;bar.firstElementChild.style.width=p*100+'%'}});ok=true}
+  catch(e){const c=e&&e.code;console.error(e);why=c==='declined'?'Descarga cancelada.':c==='rate_limited'?'Espera un momento y vuelve a intentarlo.':c==='host_unavailable'?'Esta app no puede guardar archivos: abre la página en un navegador.':native?'No se ha podido guardar. Comprueba que queda espacio en el móvil.':'No se ha podido descargar. Mantén pulsado el resultado para guardarlo.'}
+  if(result!==r)return;
+  bar.classList.add('hide');b.disabled=false;
+  if(ok){b.textContent='✓ Guardado · Guardar otra copia';b.className='alt';say(dl.done||'Archivo guardado.')}else{dlLabel();say(why,true)}
 };
 upd();
 window.takeSharedLink();

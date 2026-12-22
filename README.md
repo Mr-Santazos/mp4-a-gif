@@ -1,6 +1,6 @@
 # MP4 a GIF
 
-Aplicación web para recortar vídeos (MP4, MOV, WebM), hacer zoom en una zona y guardarlos como GIF, PNG animado o MP4. La conversión ocurre en el navegador: tus vídeos no se suben a ningún servidor. Se puede instalar como app y funciona sin conexión (salvo los enlaces).
+Aplicación web para recortar vídeos (MP4, MOV, WebM), hacer zoom en una zona y guardarlos como GIF, PNG animado o MP4. La conversión ocurre en tu dispositivo: tus vídeos no se suben a ningún servidor. Se puede instalar como app y funciona sin conexión (salvo los enlaces).
 
 ## Funciones
 
@@ -18,6 +18,7 @@ Aplicación web para recortar vídeos (MP4, MOV, WebM), hacer zoom en una zona y
 - Detección de los fps del vídeo para usarlos en la salida.
 - Instalable como app (PWA) con icono propio y uso sin conexión.
 - Previsualización en bucle a la velocidad elegida, pantalla completa del vídeo y del resultado.
+- Tiempo restante durante la conversión.
 - Convertir otro vídeo conservando los mismos ajustes.
 
 ## Uso
@@ -35,6 +36,8 @@ La carpeta `android/` contiene una app con la misma página dentro, que además 
 - «Abrir la página» muestra la web dentro de la app. Sirve para los vídeos que solo se cargan al pulsar «play» (la app detecta el archivo que pide el reproductor) y para las webs que exigen iniciar sesión, como Instagram o X.
 - Las sesiones iniciadas ahí se quedan en el móvil y se usan también con los enlaces pegados. Se borran con «Cerrar esas sesiones», al final de la página.
 - «Buscar actualizaciones», al final de la página, instala la última versión publicada en [Releases](https://github.com/mr-santazos/mp4-a-gif/releases) sin desinstalar nada.
+- Convierte con el ffmpeg incluido, con los archivos en disco: el tamaño no depende de la memoria del navegador, sino del espacio libre. El vídeo elegido se copia mientras se convierte.
+- La conversión sigue al cambiar de aplicación o apagar la pantalla, con el avance en una notificación.
 - Los resultados se guardan en la galería, en la carpeta «MP4 a GIF».
 - Si una web cambia y la extracción falla, la app descarga la última versión de yt-dlp y lo reintenta.
 
@@ -45,7 +48,7 @@ cd android
 SIGNING_PROPERTIES=/ruta/signing.properties ./gradlew assembleRelease
 ```
 
-Pruebas sin dispositivo: `./gradlew testDebugUnitTest`. Pruebas en un dispositivo o emulador: `./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.url=https://…` (el enlace de un vídeo).
+Pruebas sin dispositivo: `./gradlew testDebugUnitTest`. Con ffmpeg instalado en el ordenador, también convierten vídeos de prueba. Pruebas en un dispositivo o emulador: `./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.url=https://…` (el enlace de un vídeo).
 
 Los APK quedan en `android/app/build/outputs/apk/release/`. Android solo deja actualizar la app si se firma siempre con la misma clave, que no está en el repositorio. Para publicar una versión, sube `versionCode` y `versionName` en `android/app/build.gradle.kts`: al fusionar en `main`, `.github/workflows/android.yml` compila, firma y publica los APK en Releases, donde los busca la app. La clave está en el secreto `ANDROID_SIGNING` del repositorio.
 

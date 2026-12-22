@@ -49,7 +49,7 @@ class ExtractorTest {
         assertTrue(state.getString("title").isNotBlank())
 
         val copy = File(context.cacheDir, "prueba.${state.getString("ext")}")
-        extractor.open(id)!!.data.use { input -> copy.outputStream().use(input::copyTo) }
+        serve(extractor.file(id)!!).data.use { input -> copy.outputStream().use(input::copyTo) }
         MediaMetadataRetriever().use {
             it.setDataSource(copy.path)
             assertEquals("yes", it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO))
@@ -61,7 +61,7 @@ class ExtractorTest {
         val videos = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         val name = "prueba-${System.nanoTime()}.${copy.extension}"
         val original = extractor.file(id)!!
-        assertTrue(Gallery(context.contentResolver).save(original, name, Extractor.typeOf(original)))
+        assertTrue(Gallery(context.contentResolver).save(original, name, typeOf(original)))
         assertTrue(exists(videos, name))
         context.contentResolver.delete(videos, "_display_name=?", arrayOf(name))
         copy.delete()
