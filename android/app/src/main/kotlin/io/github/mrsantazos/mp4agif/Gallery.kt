@@ -7,12 +7,14 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import android.util.Log
+import org.json.JSONObject
 import java.io.File
 import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
 
-/** Guarda archivos en la galería. Llegan por trozos porque el WebView no puede pasar un archivo entero. */
+/** Guarda archivos en la galería: los de la app se copian enteros; los que crea la página llegan por trozos. */
 class Gallery(private val resolver: ContentResolver) {
     private class Item(val uri: Uri, val out: OutputStream)
 
@@ -47,11 +49,30 @@ class Gallery(private val resolver: ContentResolver) {
         false
     }
 
-    /** Copia un archivo entero, sin pasar por la página. */
-    fun save(file: File, name: String, type: String): Boolean {
+    private val copies = ConcurrentHashMap<String, String>()
+
+    /** Copia un archivo en segundo plano. El avance se consulta con [copyState]. */
+    fun startCopy(file: File, name: String, onSaved: () -> Unit): String {
+        val copy = UUID.randomUUID().toString()
+        copies[copy] = state("working", 0.0)
+        thread {
+            val total = file.length().coerceAtLeast(1)
+            val ok = save(file, name, typeOf(file)) { copies[copy] = state("working", it.toDouble() / total) }
+            copies[copy] = state(if (ok) "done" else "error", 1.0)
+            if (ok) onSaved()
+        }
+        return copy
+    }
+
+    fun copyState(copy: String): String = copies[copy] ?: state("error", 0.0)
+
+    private fun state(status: String, progress: Double) =
+        JSONObject().put("status", status).put("progress", progress).toString()
+
+    fun save(file: File, name: String, type: String, onProgress: (Long) -> Unit = {}): Boolean {
         val id = begin(name, type)
         val item = items[id] ?: return false
-        val copied = runCatching { file.inputStream().use { it.copyTo(item.out) } }
+        val copied = runCatching { file.inputStream().use { copy(it, item.out, onProgress) } }
             .onFailure { Log.e("Gallery", "save", it) }
         return end(id, copied.isSuccess)
     }

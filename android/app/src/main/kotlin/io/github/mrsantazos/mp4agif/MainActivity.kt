@@ -1,9 +1,12 @@
 package io.github.mrsantazos.mp4agif
 
+import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -16,16 +19,20 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.webkit.WebViewAssetLoader
+import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 
-/** La app web (index.html) dentro de un WebView, con lo que un navegador no puede hacer: extraer vídeos y guardar en la galería. */
+/** La app web (index.html) dentro de un WebView, con lo que un navegador no puede hacer: extraer vídeos, convertirlos sin límite de memoria y guardar en la galería. */
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var extractor: Extractor
+    private lateinit var converter: Converter
     private lateinit var gallery: Gallery
     private lateinit var updater: Updater
     private val sharedLink = AtomicReference<String>()
+    private val pickedFiles = AtomicReference("[]")
     private val browsedPage = AtomicReference<String>()
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
@@ -34,6 +41,7 @@ class MainActivity : Activity() {
         // convertir puede tardar minutos, y con la pantalla apagada Android frena la app
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         extractor = Extractor(applicationContext)
+        converter = Converter(applicationContext, extractor::file)
         gallery = Gallery(contentResolver)
         updater = Updater(this)
         web = WebView(this)
@@ -58,7 +66,18 @@ class MainActivity : Activity() {
         web.evaluateJavascript("window.takeSharedLink&&takeSharedLink()", null)
     }
 
+    override fun onStart() {
+        super.onStart()
+        BackgroundWork.appVisible = true
+    }
+
+    override fun onStop() {
+        BackgroundWork.appVisible = false
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        converter.close()
         extractor.close()
         updater.close()
         (web.parent as ViewGroup).removeView(web)
@@ -83,7 +102,8 @@ class MainActivity : Activity() {
     private inner class Client : WebViewClient() {
         private val assets = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this@MainActivity))
-            .addPathHandler("/video/") { id -> extractor.open(id) }
+            .addPathHandler("/video/") { id -> extractor.file(id)?.let(::serve) }
+            .addPathHandler("/result/") { id -> converter.file(id)?.let(::serve) }
             .build()
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
@@ -140,6 +160,8 @@ class MainActivity : Activity() {
             clip != null -> Array(clip.itemCount) { clip.getItemAt(it).uri }
             else -> data.data?.let { arrayOf(it) }
         }
+        // antes de avisar a la página, que los pide en cuanto recibe los archivos
+        pickedFiles.set(converter.register(uris.orEmpty().toList()))
         fileCallback?.onReceiveValue(uris)
         fileCallback = null
     }
@@ -159,8 +181,18 @@ class MainActivity : Activity() {
         @JavascriptInterface fun pick(id: String, item: Int, height: Int) = extractor.pick(id, item, height)
         @JavascriptInterface fun cancel(id: String) = extractor.cancel(id)
         @JavascriptInterface fun takeSharedLink(): String? = sharedLink.getAndSet(null)
-        @JavascriptInterface fun saveOriginal(id: String, name: String) =
-            extractor.file(id)?.let { gallery.save(it, name, Extractor.typeOf(it)) } ?: false
+        @JavascriptInterface fun saveOriginal(id: String, name: String) = copy(extractor.file(id), name)
+        @JavascriptInterface fun saveResult(id: String, name: String) = copy(converter.file(id), name)
+        @JavascriptInterface fun saveState(copy: String) = gallery.copyState(copy)
+        /** Los últimos vídeos elegidos en el móvil: [{id, size}]. */
+        @JavascriptInterface fun pickedFiles() = pickedFiles.get()
+        @JavascriptInterface fun forgetFile(id: String) = converter.forget(id)
+        @JavascriptInterface fun convert(spec: String): String {
+            runOnUiThread(::askForNotifications)
+            return converter.start(spec)
+        }
+        @JavascriptInterface fun convertState(id: String) = converter.state(id)
+        @JavascriptInterface fun convertCancel(id: String) = converter.cancel(id)
         @JavascriptInterface fun version() = updater.current
         @JavascriptInterface fun updateState() = updater.state
         @JavascriptInterface fun updateInstall() = updater.install()
@@ -170,12 +202,25 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun saveBegin(name: String, type: String) = gallery.begin(name, type)
         @JavascriptInterface fun saveChunk(id: String, base64: String) = gallery.write(id, base64)
-        @JavascriptInterface fun saveEnd(id: String, ok: Boolean) = gallery.end(id, ok)
+        @JavascriptInterface fun saveEnd(id: String, ok: Boolean) = gallery.end(id, ok).also { if (it) showSaved() }
+
+        private fun copy(file: File?, name: String) = file?.let { gallery.startCopy(it, name, ::showSaved) }.orEmpty()
+    }
+
+    private fun showSaved() = runOnUiThread { Toast.makeText(applicationContext, R.string.saved, Toast.LENGTH_LONG).show() }
+
+    /** Para enseñar el avance al cambiar de aplicación. Sin ese permiso, la conversión sigue igual. */
+    private fun askForNotifications() {
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(permission), NOTIFICATIONS)
+        }
     }
 
     private companion object {
         const val HOME = "https://${WebViewAssetLoader.DEFAULT_DOMAIN}/assets/index.html"
         const val PICK_VIDEOS = 1
         const val BROWSE = 2
+        const val NOTIFICATIONS = 3
     }
 }

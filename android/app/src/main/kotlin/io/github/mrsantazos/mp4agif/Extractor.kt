@@ -3,8 +3,6 @@ package io.github.mrsantazos.mp4agif
 import android.content.Context
 import android.net.Uri
 import android.util.Log
-import android.webkit.WebResourceResponse
-import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -33,13 +31,8 @@ class Extractor(private val context: Context) {
         worker.execute {
             root.deleteRecursively()
             // la primera vez descomprime Python y ffmpeg: se adelanta para que el primer enlace no espere
-            runCatching(::prepare).onFailure { Log.e(TAG, "preparación", it) }
+            runCatching { Tools.prepare(context) }.onFailure { Log.e(TAG, "preparación", it) }
         }
-    }
-
-    private fun prepare() {
-        YoutubeDL.init(context)
-        FFmpeg.init(context)
     }
 
     /** Busca los vídeos de la página. Cuando el estado pasa a «choose», se sigue con [pick]. */
@@ -65,7 +58,7 @@ class Extractor(private val context: Context) {
     fun update() {
         worker.execute {
             runCatching {
-                prepare()
+                Tools.prepare(context)
                 YoutubeDL.updateYoutubeDL(context)
             }.onFailure { Log.w(TAG, "actualizar yt-dlp", it) }
         }
@@ -86,16 +79,21 @@ class Extractor(private val context: Context) {
         worker.shutdown()
     }
 
-    fun open(id: String): WebResourceResponse? {
-        val file = file(id) ?: return null
-        val headers = mapOf("Content-Length" to file.length().toString(), "Cache-Control" to "no-store")
-        return WebResourceResponse(typeOf(file), null, 200, "OK", headers, file.inputStream())
+    private fun run(id: String, job: Job, step: () -> Unit) {
+        val key = "extract-$id"
+        BackgroundWork.begin(context, key, context.getString(R.string.extracting))
+        worker.execute {
+            try {
+                if (!job.cancelled) attempt(job, step)
+            } finally {
+                BackgroundWork.end(context, key, null)
+            }
+        }
     }
 
-    private fun run(id: String, job: Job, step: () -> Unit) = worker.execute {
-        if (job.cancelled) return@execute
+    private fun attempt(job: Job, step: () -> Unit) {
         try {
-            prepare()
+            Tools.prepare(context)
             try {
                 step()
             } catch (e: Exception) {
@@ -108,7 +106,7 @@ class Extractor(private val context: Context) {
                 step()
             }
         } catch (e: Exception) {
-            if (job.cancelled) return@execute
+            if (job.cancelled) return
             Log.e(TAG, "extracción", e)
             job.state = failed(explain(e))
         }
@@ -239,15 +237,9 @@ class Extractor(private val context: Context) {
     companion object {
         private const val TAG = "Extractor"
         private const val MARK = "[mp4agif]"
-        private const val MAX_MB = 500
+        private const val MAX_MB = 2000
         private const val MAX_CHOICES = 12
         private const val UNKNOWN = "No se ha podido extraer el vídeo de ese enlace."
-
-        fun typeOf(file: File) = when (file.extension) {
-            "webm" -> "video/webm"
-            "mov" -> "video/quicktime"
-            else -> "video/mp4"
-        }
 
         private fun working(progress: Double?, kind: String?) = JSONObject()
             .put("status", "working")
