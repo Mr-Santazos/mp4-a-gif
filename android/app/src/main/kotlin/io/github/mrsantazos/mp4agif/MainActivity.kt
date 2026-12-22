@@ -104,6 +104,7 @@ class MainActivity : Activity() {
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this@MainActivity))
             .addPathHandler("/video/") { id -> extractor.file(id)?.let(::serve) }
             .addPathHandler("/result/") { id -> converter.file(id)?.let(::serve) }
+            .addPathHandler("/preview/") { id -> converter.previewFile(id)?.let(::serve) }
             .build()
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
@@ -192,6 +193,8 @@ class MainActivity : Activity() {
             return converter.start(spec)
         }
         @JavascriptInterface fun convertState(id: String) = converter.state(id)
+        @JavascriptInterface fun previewStart(id: String) = converter.startPreview(id)
+        @JavascriptInterface fun previewState(id: String) = converter.previewState(id)
         @JavascriptInterface fun convertCancel(id: String) = converter.cancel(id)
         @JavascriptInterface fun version() = updater.current
         @JavascriptInterface fun updateState() = updater.state
