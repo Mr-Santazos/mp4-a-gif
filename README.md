@@ -45,7 +45,7 @@ SIGNING_PROPERTIES=/ruta/signing.properties ./gradlew assembleRelease
 
 Pruebas en un dispositivo o emulador: `./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.url=https://…` (el enlace de un vídeo).
 
-Los APK quedan en `android/app/build/outputs/apk/release/`. Android solo deja actualizar la app si se firma siempre con la misma clave, que no está en el repositorio. Para publicar una versión, sube `versionCode` y `versionName` en `android/app/build.gradle.kts` y crea una release con la etiqueta `v` + `versionName` y los APK `mp4-a-gif-<versión>-<abi>.apk`: la app los busca con ese nombre.
+Los APK quedan en `android/app/build/outputs/apk/release/`. Android solo deja actualizar la app si se firma siempre con la misma clave, que no está en el repositorio. Para publicar una versión, sube `versionCode` y `versionName` en `android/app/build.gradle.kts`: al fusionar en `main`, `.github/workflows/android.yml` compila, firma y publica los APK en Releases, donde los busca la app. La clave está en el secreto `ANDROID_SIGNING` del repositorio.
 
 youtubedl-android tiene licencia GPL-3.0, que se aplica también al APK que se distribuya.
 
