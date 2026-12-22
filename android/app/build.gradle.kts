@@ -28,11 +28,12 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     splits.abi {
         isEnable = true
         reset()
-        include("arm64-v8a", "armeabi-v7a")
+        include("arm64-v8a", "armeabi-v7a", "x86_64") // x86_64: solo para emuladores
         isUniversalApk = false
     }
     signingConfigs {
@@ -60,6 +61,8 @@ dependencies {
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("io.github.junkfood02.youtubedl-android:library:$youtubedlAndroid")
     implementation("io.github.junkfood02.youtubedl-android:ffmpeg:$youtubedlAndroid")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
 }
 
 /** Copia la app web dentro del APK. */

@@ -26,7 +26,16 @@ class Extractor(private val context: Context) {
     private val worker = Executors.newSingleThreadExecutor()
 
     init {
-        worker.execute { root.deleteRecursively() }
+        worker.execute {
+            root.deleteRecursively()
+            // la primera vez descomprime Python y ffmpeg: se adelanta para que el primer enlace no espere
+            runCatching(::prepare).onFailure { Log.e(TAG, "preparación", it) }
+        }
+    }
+
+    private fun prepare() {
+        YoutubeDL.init(context)
+        FFmpeg.init(context)
     }
 
     fun start(url: String): String {
@@ -66,8 +75,7 @@ class Extractor(private val context: Context) {
     private fun run(id: String, job: Job, url: String) {
         if (job.cancelled) return
         try {
-            YoutubeDL.init(context)
-            FFmpeg.init(context)
+            prepare()
             try {
                 download(id, job, url)
             } catch (e: Exception) {

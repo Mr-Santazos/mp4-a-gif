@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -58,6 +59,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         extractor.close()
+        (web.parent as ViewGroup).removeView(web)
         web.destroy()
         super.onDestroy()
     }
