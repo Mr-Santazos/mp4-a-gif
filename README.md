@@ -1,9 +1,10 @@
 # MP4 a GIF
 
-Aplicación web para recortar vídeos (MP4, MOV, WebM), hacer zoom en una zona y guardarlos como GIF, PNG animado o MP4. Todo el proceso ocurre en el navegador: el vídeo no se sube a ningún servidor. Se puede instalar como app y funciona sin conexión.
+Aplicación web para recortar vídeos (MP4, MOV, WebM), hacer zoom en una zona y guardarlos como GIF, PNG animado o MP4. La conversión ocurre en el navegador: tus vídeos no se suben a ningún servidor. Se puede instalar como app y funciona sin conexión (salvo los enlaces).
 
 ## Funciones
 
+- Traer un vídeo pegando el enlace de su página, para convertirlo o guardar el original (necesita el servidor, ver [Vídeos desde un enlace](#vídeos-desde-un-enlace)).
 - Recorte del tramo de vídeo (inicio y fin) con deslizadores o escribiendo los segundos.
 - Resolución original por defecto, o anchos de 1280, 800, 640 y 480 px.
 - Fotogramas por segundo de 1 a 50 (30 por defecto).
@@ -25,9 +26,49 @@ Versión web: https://mr-santazos.github.io/mp4-a-gif/ (GitHub Pages, rama `main
 
 Para instalarla, pulsa «Instalar» al final de la página. En iPhone/iPad: Compartir → «Añadir a pantalla de inicio».
 
+## Vídeos desde un enlace
+
+Un navegador no puede leer los vídeos de otras webs, así que esta función necesita un pequeño servidor (`server/server.py`) que los extrae con [yt-dlp](https://github.com/yt-dlp/yt-dlp). El servidor también sirve la app. GitHub Pages no puede ejecutarlo: en la versión web, sin servidor, solo funcionan los enlaces directos a un archivo de vídeo cuya web permita leerlo.
+
+### En tu ordenador
+
+Necesitas Python 3.11 o posterior y [ffmpeg](https://ffmpeg.org/download.html) (`winget install ffmpeg`, `brew install ffmpeg` o `apt install ffmpeg`).
+
+```sh
+pip install -U -r server/requirements.txt
+python server/server.py
+```
+
+Abre http://localhost:8000, pega el enlace y pulsa «Traer vídeo».
+
+### En internet (para usarlo también desde el móvil)
+
+El `Dockerfile` contiene la app y el servidor; sirve en cualquier alojamiento que acepte contenedores:
+
+```sh
+docker build -t mp4-a-gif .
+docker run -p 8000:8000 mp4-a-gif
+```
+
+Con el alojamiento en marcha, abre su dirección y la app usará su servidor sin configurar nada. Para que también lo use la versión de GitHub Pages, escribe esa dirección en la constante `SERVER` de `index.html`.
+
+El servidor no pide contraseña: quien conozca la dirección puede usarlo. Solo acepta otras webs que estén en `ORIGINS`, rechaza direcciones de red interna, limita el tamaño (`MAX_MB`) y las extracciones a la vez (`MAX_JOBS`), y borra cada vídeo en cuanto llega al navegador. Las opciones están al principio de `server/server.py`.
+
+### Límites
+
+- No funciona con vídeos protegidos con DRM (Netflix, etc.), privados, en directo o que exijan iniciar sesión.
+- Se elige H.264 de hasta 1080p cuando existe, porque lo abren todos los navegadores.
+- Vimeo suele exigir iniciar sesión, así que muchos de sus vídeos no se pueden traer.
+- YouTube y otras webs suelen bloquear los servidores alojados en la nube; desde tu ordenador falla menos.
+- Las webs cambian a menudo. Si un enlace deja de funcionar, repite el `pip install -U` (o reconstruye la imagen con `--no-cache`).
+- Descarga solo vídeos tuyos o que tengas permiso para usar.
+
+Pruebas del servidor: `python -m unittest discover server`.
+
 ## Archivos
 
 - `index.html`: la aplicación completa.
+- `server/` y `Dockerfile`: el servidor para los enlaces y sus pruebas.
 - `manifest.webmanifest` y `sw.js`: lo necesario para instalarla y usarla sin conexión.
 - `icons/`: icono de la pestaña y de la app.
 
