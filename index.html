@@ -386,6 +386,15 @@ cbox.addEventListener('pointermove',e=>{
 cbox.addEventListener('wheel',e=>{e.preventDefault();const f=e.deltaY>0?1.08:1/1.08,cx0=crop.x+crop.w/2,cy0=crop.y+crop.h/2;
   const w=clamp(crop.w*f,MIN,1),h=clamp(crop.h*f,MIN,1);crop={x:cx0-w/2,y:cy0-h/2,w,h};cropChanged()},{passive:false});
 
+// App de Android (android/): extrae los vídeos en el propio móvil y guarda los resultados en la galería
+const native=window.Android||null;
+if(native)dl={done:'Guardado en la galería.',async save({filename,data}){
+  const h=native.saveBegin(filename,data.type);let ok=!!h;
+  for(let o=0;ok&&o<data.size;o+=1<<20){
+    const b64=await new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(f.result.slice(f.result.indexOf(',')+1));f.onerror=()=>rej(f.error);f.readAsDataURL(data.slice(o,o+(1<<20)))});
+    ok=native.saveChunk(h,b64)}
+  if(h)ok=native.saveEnd(h,ok)&&ok;
+  if(!ok)throw new Error('save')}};
 (async()=>{try{if(window.claude&&window.claude.use)dl=await window.claude.use('downloads')}catch(e){dl=null}})();
 
 // ---- Vídeos (uno o varios, que se unen en orden) ----
@@ -469,7 +478,7 @@ document.addEventListener('drop',e=>{const l=[...e.dataTransfer.files];if(l.leng
 // El navegador no puede leer vídeos de otras webs: los extrae server/server.py. Si la app se abre desde ese servidor, lo usa sola.
 // Para usarlo también desde GitHub Pages, pon aquí su dirección (https://…, sin barra final).
 const SERVER='';
-const LHELP='https://github.com/mr-santazos/mp4-a-gif#vídeos-desde-un-enlace';
+const LHELP='https://github.com/mr-santazos/mp4-a-gif#app-de-android';
 let link=null; // AbortController del enlace que se está trayendo
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const lsay=(t,bad)=>{const m=$('lmsg');m.textContent=t;m.className=bad?'warn':'sum'};
@@ -486,27 +495,37 @@ async function readBody(r,label){
   for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;lsay(`${label} ${kb(n)}${total>=n?' de '+kb(total):''}`);if(total)lprog(Math.min(1,n/total))}
   return parts;
 }
-async function fromServer(base,url,signal){
+// Quién extrae el vídeo: la app de Android o server/server.py. Los dos informan igual del avance
+const nativeSource={
+  create:async url=>native.start(url),state:async id=>JSON.parse(native.state(id)),
+  file:(id,signal)=>fetch('/video/'+id,{signal}),drop:id=>native.cancel(id)};
+function serverSource(base,signal){
   const api=async(path,opt)=>{let r,d;
-    try{r=await fetch(base+'/api/videos'+path,{signal,...opt});d=await r.json()}catch(e){if(signal.aborted)throw e;throw new LinkError('Se ha perdido la conexión con el servidor. Vuelve a intentarlo.')}
+    try{r=await fetch(base+'/api/videos'+path,opt);d=await r.json()}catch(e){if(signal.aborted)throw e;throw new LinkError('Se ha perdido la conexión con el servidor. Vuelve a intentarlo.')}
     if(!r.ok)throw new LinkError(d.error||'El servidor no ha podido con ese enlace.');return d};
-  // al crear no se pasa «signal»: hace falta el id para poder borrar el trabajo si se cancela
-  const{id}=await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url}),signal:undefined});
+  return{
+    // sin «signal»: hace falta el id para poder borrar el trabajo si se cancela
+    create:async url=>(await api('',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})})).id,
+    state:id=>api('/'+id,{signal}),file:id=>fetch(`${base}/api/videos/${id}/file`,{signal}),
+    drop:id=>fetch(`${base}/api/videos/${id}`,{method:'DELETE',keepalive:true}).catch(()=>{})};
+}
+async function extractLink(src,url,signal){
+  const id=await src.create(url);
   try{
     for(;;){
       signal.throwIfAborted();
-      const j=await api('/'+id);
+      const j=await src.state(id);
       if(j.status==='error')throw new LinkError(j.error);
       if(j.status==='ready'){
-        const r=await fetch(`${base}/api/videos/${id}/file`,{signal});if(!r.ok)throw new LinkError('El vídeo ya no está en el servidor. Vuelve a intentarlo.');
+        const r=await src.file(id,signal);if(!r.ok)throw new LinkError('El vídeo ya no está disponible. Vuelve a intentarlo.');
         const type=r.headers.get('Content-Type');
         return new File(await readBody(r,'Trayendo el vídeo…'),j.title.replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').trim().slice(0,100)+'.'+j.ext,{type});
       }
       lprog(j.progress);
-      lsay(!j.kind?'Buscando el vídeo en la página…':j.progress===1?'Preparando el vídeo…':`Extrayendo el ${j.kind==='audio'?'audio':'vídeo'}…`+(j.progress===null?'':` ${Math.round(j.progress*100)} %`));
+      lsay(j.kind==='update'?'Actualizando el extractor para reintentarlo…':!j.kind?'Buscando el vídeo en la página…':j.progress===1?'Preparando el vídeo…':`Extrayendo el ${j.kind==='audio'?'audio':'vídeo'}…`+(j.progress===null?'':` ${Math.round(j.progress*100)} %`));
       await pause(700);
     }
-  }finally{fetch(`${base}/api/videos/${id}`,{method:'DELETE',keepalive:true}).catch(()=>{})}
+  }finally{src.drop(id)}
 }
 // Sin servidor solo sirven los enlaces directos a un archivo, y si su web permite leerlo desde otras
 async function direct(url,signal){
@@ -528,9 +547,10 @@ async function addLink(replace){
   link=new AbortController();const{signal}=link;
   $('lgo').disabled=true;$('lcancel').classList.remove('hide');renderClips();lsay('Buscando el vídeo en la página…');
   try{
-    const base=await findServer(signal),f=base?await fromServer(base,url,signal):await direct(url,signal);
+    const base=native?null:await findServer(signal),src=native?nativeSource:base?serverSource(base,signal):null;
+    const f=src?await extractLink(src,url,signal):await direct(url,signal);
     if(!f){
-      lsay('Desde aquí solo se pueden traer enlaces directos a un archivo de vídeo, si su web lo permite. Para páginas como YouTube o TikTok hace falta abrir la app con su servidor. ',true);
+      lsay('Desde aquí solo se pueden traer enlaces directos a un archivo de vídeo, si su web lo permite. Para páginas como YouTube o TikTok hace falta la app de Android. ',true);
       const a=document.createElement('a');a.href=LHELP;a.target='_blank';a.rel='noopener';a.textContent='Cómo hacerlo';a.style.color='inherit';$('lmsg').append(a);return}
     f.fromLink=true;lprog(null);
     if(busy)lsay('Vídeo listo. Se abrirá cuando termine la conversión en marcha.');
@@ -545,7 +565,12 @@ async function addLink(replace){
 $('lform').onsubmit=e=>{e.preventDefault();addLink(true)};
 $('ladd').onclick=()=>addLink(false);
 $('lcancel').onclick=()=>link&&link.abort();
-$('orig').onclick=()=>{const c=clips[active];if(!c)return;const a=document.createElement('a');a.href=c.url;a.download=c.file.name;document.body.appendChild(a);a.click();a.remove()};
+$('orig').onclick=async()=>{const c=clips[active];if(!c)return;
+  if(native){lsay('Guardando el original…');try{await dl.save({filename:c.file.name,data:c.file});lsay(dl.done)}catch(e){lsay('No se ha podido guardar el vídeo.',true)}return}
+  const a=document.createElement('a');a.href=c.url;a.download=c.file.name;document.body.appendChild(a);a.click();a.remove()};
+
+// Enlace compartido desde otra app (Android); también lo llama MainActivity si la app ya estaba abierta
+window.takeSharedLink=()=>{const u=native&&native.takeSharedLink();if(!u)return;if(link){lsay('Espera a que termine el vídeo en curso y vuelve a compartir el enlace.',true);return}$('lurl').value=u;addLink(true)};
 
 // ---- Tamaño de salida, giro y dibujo de cada fotograma ----
 const rot=()=>+$('rotc').dataset.r||0;
@@ -808,7 +833,7 @@ const LSK='mp4agif-installed';
 const setInst=x=>{try{x?localStorage.setItem(LSK,'1'):localStorage.removeItem(LSK)}catch(e){}};
 const getInst=()=>{try{return localStorage.getItem(LSK)==='1'}catch(e){return false}};
 const hideInst=()=>$('inst').classList.add('hide');
-if(standalone()){setInst(true);hideInst()}else if(ownSite&&getInst())hideInst();
+if(native)hideInst();else if(standalone()){setInst(true);hideInst()}else if(ownSite&&getInst())hideInst();
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();bip=e;setInst(false);$('inst').classList.remove('hide')});
 addEventListener('appinstalled',()=>{bip=null;setInst(true);hideInst()});
 try{if(ownSite&&navigator.getInstalledRelatedApps)navigator.getInstalledRelatedApps().then(a=>{if(a&&a.length){setInst(true);hideInst()}}).catch(()=>{})}catch(e){}
@@ -820,7 +845,7 @@ $('ibtn').onclick=async()=>{
   t.textContent='Abre el menú del navegador (⋮) y elige «Instalar aplicación» o «Añadir a pantalla de inicio». Firefox de ordenador no permite instalar apps web.';
 };
 const regSW=()=>{try{if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}};
-if(ownSite)regSW();else if(!SERVER)findServer(new AbortController().signal).then(b=>{if(b){ownSite=true;regSW()}});
+if(ownSite)regSW();else if(!SERVER&&!native)findServer(new AbortController().signal).then(b=>{if(b){ownSite=true;regSW()}});
 go.onclick=convert;
 $('cancel').onclick=()=>{cancel=true;$('prog').classList.add('hide')};
 $('again').onclick=()=>window.scrollTo({top:0,behavior:'smooth'});
@@ -828,11 +853,12 @@ $('dl').onclick=async()=>{
   if(!gifBlob)return;const m=$('dlmsg');
   if(!dl){const a=document.createElement('a');a.href=gifUrl;a.download=outName()+'.'+gifBlob.ext;document.body.appendChild(a);a.click();a.remove();
     m.textContent='Si no se ha descargado, mantén pulsada la imagen (o clic derecho → Guardar imagen).';m.classList.remove('hide');return}
-  try{await dl.save({filename:outName()+'.'+gifBlob.ext,data:gifBlob});m.textContent='Archivo guardado.'}
+  try{await dl.save({filename:outName()+'.'+gifBlob.ext,data:gifBlob});m.textContent=dl.done||'Archivo guardado.'}
   catch(e){const c=e&&e.code;m.textContent=c==='declined'?'Descarga cancelada.':c==='rate_limited'?'Espera un momento y vuelve a intentarlo.':c==='host_unavailable'?'Esta app no puede guardar archivos: abre la página en un navegador, o mantén pulsado el GIF.':'No se pudo descargar. Mantén pulsado el GIF para guardarlo.'}
   m.classList.remove('hide');
 };
 upd();
+window.takeSharedLink();
 }
 </script>
 </body>

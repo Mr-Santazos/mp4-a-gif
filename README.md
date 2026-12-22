@@ -4,7 +4,7 @@ Aplicación web para recortar vídeos (MP4, MOV, WebM), hacer zoom en una zona y
 
 ## Funciones
 
-- Traer un vídeo pegando el enlace de su página, para convertirlo o guardar el original (necesita el servidor, ver [Vídeos desde un enlace](#vídeos-desde-un-enlace)).
+- Traer un vídeo pegando el enlace de su página, para convertirlo o guardar el original (con la [app de Android](#app-de-android) o con el servidor, ver [Vídeos desde un enlace en el navegador](#vídeos-desde-un-enlace-en-el-navegador)).
 - Recorte del tramo de vídeo (inicio y fin) con deslizadores o escribiendo los segundos.
 - Resolución original por defecto, o anchos de 1280, 800, 640 y 480 px.
 - Fotogramas por segundo de 1 a 50 (30 por defecto).
@@ -26,7 +26,26 @@ Versión web: https://mr-santazos.github.io/mp4-a-gif/ (GitHub Pages, rama `main
 
 Para instalarla, pulsa «Instalar» al final de la página. En iPhone/iPad: Compartir → «Añadir a pantalla de inicio».
 
-## Vídeos desde un enlace
+## App de Android
+
+La carpeta `android/` contiene una app con la misma página dentro, que además extrae los vídeos de un enlace en el propio móvil (con [youtubedl-android](https://github.com/yausername/youtubedl-android)), sin servidor. Necesita Android 10 o posterior.
+
+- Pega el enlace en la app, o usa Compartir → «MP4 a GIF» desde YouTube, el navegador u otra app.
+- Los resultados se guardan en la galería, en la carpeta «MP4 a GIF».
+- Si una web cambia y la extracción falla, la app descarga la última versión de yt-dlp y lo reintenta.
+
+Se instala desde un archivo APK. La mayoría de los móviles usan la versión `arm64-v8a`; los más antiguos, `armeabi-v7a`. Para compilarla hacen falta el SDK de Android y JDK 21:
+
+```sh
+cd android
+SIGNING_PROPERTIES=/ruta/signing.properties ./gradlew assembleRelease
+```
+
+Los APK quedan en `android/app/build/outputs/apk/release/`. Android solo deja actualizar la app si se firma siempre con la misma clave, que no está en el repositorio. Antes de publicar una versión, sube `versionCode` en `android/app/build.gradle.kts`.
+
+youtubedl-android tiene licencia GPL-3.0, que se aplica también al APK que se distribuya.
+
+## Vídeos desde un enlace en el navegador
 
 Un navegador no puede leer los vídeos de otras webs, así que esta función necesita un pequeño servidor (`server/server.py`) que los extrae con [yt-dlp](https://github.com/yt-dlp/yt-dlp). El servidor también sirve la app. GitHub Pages no puede ejecutarlo: en la versión web, sin servidor, solo funcionan los enlaces directos a un archivo de vídeo cuya web permita leerlo.
 
@@ -69,6 +88,7 @@ Pruebas del servidor: `python -m unittest discover server`.
 
 - `index.html`: la aplicación completa.
 - `server/` y `Dockerfile`: el servidor para los enlaces y sus pruebas.
+- `android/`: la app de Android.
 - `manifest.webmanifest` y `sw.js`: lo necesario para instalarla y usarla sin conexión.
 - `icons/`: icono de la pestaña y de la app.
 
