@@ -51,7 +51,7 @@ class PhotosTest {
         val thumb = BitmapFactory.decodeStream(Photos.thumb("$id")!!.data)
         assertTrue("miniatura de ${thumb.width}", thumb.width in 320..700)
 
-        Photos.download(listOf(id, photos.getJSONObject(1).getInt("id")))
+        Photos.download(listOf(id, photos.getJSONObject(1).getInt("id")), "Mis fotos/$site")
         waitFor("descargar") { !state().getJSONObject("download").getBoolean("running") }
         assertEquals(1, state().getJSONObject("download").getInt("failed"))
 
@@ -60,7 +60,7 @@ class PhotosTest {
         context.contentResolver.query(table, columns, "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?", arrayOf("%$site%"), null)!!.use {
             assertEquals(1, it.count)
             it.moveToFirst()
-            assertEquals("Pictures/MP4 a GIF/$site/", it.getString(0))
+            assertEquals("Pictures/MP4 a GIF/Mis fotos $site/", it.getString(0))
             assertEquals("foto.jpg", it.getString(1))
             assertEquals(bytes.size, it.getInt(2))
         }

@@ -203,10 +203,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun photosState() = Photos.state(photoSearch.state)
         @JavascriptInterface fun photosList() = Photos.describe()
         @JavascriptInterface fun photosClear() = Photos.clear()
-        /** ids: los de las fotos elegidas, en JSON. */
-        @JavascriptInterface fun photosDownload(ids: String) {
+        /** ids: los de las fotos elegidas, en JSON. folder: el nombre de la carpeta, o vacío para usar el de la web. */
+        @JavascriptInterface fun photosDownload(ids: String, folder: String) {
             runOnUiThread(::askForNotifications)
-            Photos.download(JSONArray(ids).let { list -> (0 until list.length()).map(list::getInt) })
+            Photos.download(JSONArray(ids).let { list -> (0 until list.length()).map(list::getInt) }, folder)
         }
         @JavascriptInterface fun photosCancel() = Photos.cancelDownload()
         @JavascriptInterface fun state(id: String) = extractor.state(id)

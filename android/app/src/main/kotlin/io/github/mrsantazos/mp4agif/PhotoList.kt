@@ -124,6 +124,10 @@ class PhotoList {
                 ?.replace(Regex("[^\\p{L}\\p{N}.-]"), "_")?.trim('.')?.takeIf { it.isNotEmpty() } ?: "web"
         }
 
+        /** El nombre de carpeta que ha escrito la persona, sin lo que Android no admite. Vacío si no queda nada. */
+        fun folderName(text: String): String =
+            text.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+"), " ").replace(Regex("\\s+"), " ").trim(' ', '.').take(60).trim(' ', '.')
+
         /** La versión grande de una miniatura, en las webs donde se sabe cuál es. Si no existe, se usa la siguiente. */
         fun original(url: String): String? {
             val host = Regex("^https?://([^/:?#]+)").find(url)?.groupValues?.get(1)?.lowercase() ?: return null

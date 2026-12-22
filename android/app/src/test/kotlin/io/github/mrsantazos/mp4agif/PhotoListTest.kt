@@ -68,6 +68,14 @@ class PhotoListTest {
     }
 
     @Test
+    fun cleansTheFolderNameSomeoneTypes() {
+        assertEquals("Boda de Ana 2026", PhotoList.folderName("  Boda de Ana / 2026. "))
+        assertEquals("", PhotoList.folderName(" ../.. ").replace(".", "").trim())
+        assertEquals("", PhotoList.folderName("   "))
+        assertEquals(60, PhotoList.folderName("a".repeat(200)).length)
+    }
+
+    @Test
     fun recognisesImagesByTheirContent() {
         fun type(text: String) = PhotoFetch.typeOfImage(text.toByteArray(Charsets.ISO_8859_1))
         assertEquals("image/jpeg", type("\u00ff\u00d8\u00ff\u00e0"))
