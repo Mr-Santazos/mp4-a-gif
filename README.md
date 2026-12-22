@@ -46,7 +46,7 @@ La carpeta `android/` contiene una app con la misma página dentro, que además 
 
 - «Buscar fotos» abre el enlace sin mostrarlo, baja por la página para que se carguen todas las imágenes (hasta dos minutos) y las enseña para elegir. Las pequeñas, como los iconos, quedan aparte.
 - «Abrir la página» muestra la web para navegar o iniciar sesión. Las fotos que van apareciendo se añaden a la lista, también al pasar de una página a otra.
-- Se guarda la versión más grande que ofrezca la web, en la carpeta «MP4 a GIF/nombre de la web» de la galería. La descarga sigue al cambiar de aplicación.
+- Se guarda la versión más grande que ofrezca la web, en la galería, en «MP4 a GIF/nombre de la web» o en la carpeta que se escriba. La descarga sigue al cambiar de aplicación.
 - Al compartir un enlace con la app mientras está abierta la pestaña «Fotos», se buscan sus fotos en vez del vídeo.
 - Solo salen las fotos que la web llega a cargar: en un carrusel hay que pasarlas, y en un álbum, abrirlo. No funciona con webs sin cifrar (`http://`).
 

@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Las fotos recopiladas y su descarga. Lo comparten las dos pantallas, y sigue aunque se cierren. */
 object Photos {
-    private class Download(val total: Int) {
+    private class Download(val total: Int, val folder: String) {
         val done = AtomicInteger()
         val failed = AtomicInteger()
         @Volatile var cancelled = false
@@ -94,25 +94,25 @@ object Photos {
             .put("measuring", measuring.get())
         download?.let {
             state.put("download", JSONObject().put("running", it.running).put("total", it.total)
-                .put("done", it.done.get()).put("failed", it.failed.get()).put("cancelled", it.cancelled))
+                .put("done", it.done.get()).put("failed", it.failed.get()).put("cancelled", it.cancelled).put("folder", it.folder))
         }
         return state.toString()
     }
 
-    /** Guarda las fotos en la galería, en una carpeta por web. */
-    @Synchronized fun download(ids: List<Int>) {
+    /** Guarda las fotos en la galería: en la carpeta que se diga o, si no se dice ninguna, en una por web. */
+    @Synchronized fun download(ids: List<Int>, folder: String = "") {
         if (download?.running == true) return
         val chosen = ids.toSet().let { wanted -> list.list().filter { it.id in wanted } }
         if (chosen.isEmpty()) return
-        val job = Download(chosen.size)
+        val job = Download(chosen.size, PhotoList.folderName(folder))
         download = job
         val key = "photos"
         BackgroundWork.begin(context, key, context.getString(R.string.downloading_photos))
         for (photo in chosen) workers.execute {
-            val file = File(folder, UUID.randomUUID().toString())
+            val file = File(this.folder, UUID.randomUUID().toString())
             try {
                 if (!job.cancelled) {
-                    if (save(photo, file)) list.saved(photo) else job.failed.incrementAndGet()
+                    if (save(photo, file, job.folder.ifEmpty { photo.site })) list.saved(photo) else job.failed.incrementAndGet()
                 }
             } catch (_: Exception) {
                 job.failed.incrementAndGet()
@@ -133,8 +133,8 @@ object Photos {
         download?.cancelled = true
     }
 
-    private fun save(photo: Photo, file: File): Boolean {
+    private fun save(photo: Photo, file: File, album: String): Boolean {
         val type = fetch.best(photo, file) ?: return false
-        return gallery.save(file, PhotoFetch.nameOf(photo.urls.first(), type), type, photo.site)
+        return gallery.save(file, PhotoFetch.nameOf(photo.urls.first(), type), type, album)
     }
 }

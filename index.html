@@ -126,6 +126,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,#drop:focus-visibl
 .photos label:has(:checked){outline:3px solid var(--red);outline-offset:-3px}
 .photos label:has(:focus-visible){outline:3px solid var(--ink)}
 .photos small{position:absolute;inset:auto 0 0 0;padding:2px 6px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;line-height:1.4;text-align:right;font-variant-numeric:tabular-nums}
+#fdir{height:48px;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:0 14px}
 .pdl{position:sticky;bottom:0;z-index:2;display:grid;gap:8px;padding:12px 0;background:var(--bg)}
 .hide{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -157,7 +158,11 @@ button:focus-visible,select:focus-visible,input:focus-visible,#drop:focus-visibl
     <p class="sum" id="fmsg" role="status"></p>
   </section>
   <section id="fres" class="hide" style="margin-top:16px">
-    <div class="pbar"><b id="fcount"></b><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="alt" id="fall">Marcar todas</button><button class="alt" id="fnone">Ninguna</button><button class="alt" id="fclear">Vaciar lista</button></span></div>
+    <div class="pbar"><b id="fcount"></b><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="alt" id="fclear">Vaciar lista</button></span></div>
+    <div class="ctl" style="margin:12px 0 4px"><label for="fdir">Nombre de la carpeta (opcional)</label>
+      <input id="fdir" type="text" maxlength="60" autocomplete="off" enterkeyhint="done" aria-describedby="fdirt">
+      <p class="sum" id="fdirt"></p></div>
+    <label class="chk" style="font-weight:600"><input type="checkbox" id="fall"> Marcar o desmarcar todas</label>
     <label class="chk" id="fsmallw"><input type="checkbox" id="fsmall"> <span id="fsmallt"></span></label>
     <div class="photos" id="flist"></div>
     <div class="pdl">
@@ -743,6 +748,9 @@ function renderPhotos(){
 function photoTotals(){
   const n=chosenPhotos().length,d=pstate&&pstate.download,run=!!d&&d.running,busyNow=pstate&&pstate.search.status==='searching';
   $('fcount').textContent=`${nPhotos(shownPhotos().length)} · ${n} ${n===1?'marcada':'marcadas'}`;
+  const all=$('fall'),total=shownPhotos().length;all.checked=!!n&&n===total;all.indeterminate=n>0&&n<total;
+  const sites=[...new Set((n?chosenPhotos():photos).map(p=>p.site))];$('fdir').placeholder=sites.length===1?sites[0]:'';$('fdir').disabled=run;
+  $('fdirt').textContent=sites.length>1?'Si lo dejas vacío, se crea una carpeta por cada web.':'Si lo dejas vacío, se usa el nombre de la web.';
   $('fdl').textContent=run?`Descargando ${Math.min(d.done+1,d.total)} de ${d.total}…`:n?'Descargar '+nPhotos(n):'Marca alguna foto';
   $('fdl').disabled=run||!n||busyNow;$('fclear').disabled=run||busyNow;$('fcancel').classList.toggle('hide',!run);$('fbar').classList.toggle('hide',!run);
   if(run)$('fbar').firstElementChild.style.width=d.done/d.total*100+'%';
@@ -773,7 +781,7 @@ function photosFound(s){
 }
 function photosSaved(d){
   const ok=d.done-d.failed,m=$('fdmsg'),sites=[...new Set(photos.filter(p=>p.saved).map(p=>p.site))];
-  const where=sites.length===1?`en la carpeta «MP4 a GIF/${sites[0]}»`:'en «MP4 a GIF», en una carpeta por web';
+  const where=d.folder?`en la carpeta «MP4 a GIF/${d.folder}»`:sites.length===1?`en la carpeta «MP4 a GIF/${sites[0]}»`:'en «MP4 a GIF», en una carpeta por web';
   const saved=photos.filter(p=>p.saved).length;
   m.className=d.failed&&!d.cancelled?'warn':'sum';
   m.textContent=d.cancelled?`Descarga cancelada. Las fotos ya guardadas siguen en la galería${saved?', '+where:''}.`
@@ -781,7 +789,7 @@ function photosSaved(d){
     :`${ok===1?'1 foto guardada':ok+' fotos guardadas'} en la galería, ${where}.`+(d.failed?` ${d.failed===1?'Una no se ha podido descargar y sigue marcada':d.failed+' no se han podido descargar y siguen marcadas'} para que lo reintentes.`:'');
 }
 const photoLink=()=>{const u=readLink($('furl'),fsay);return u&&u.replace(/^http:/i,'https:')}; // Android no abre webs sin cifrar
-const forgetPhotos=()=>{off.clear();seenSaved.clear();photos=[];renderPhotos();$('fdmsg').classList.add('hide')};
+const forgetPhotos=()=>{off.clear();seenSaved.clear();photos=[];$('fdir').value='';renderPhotos();$('fdmsg').classList.add('hide')};
 function searchPhotos(){
   if(pstate&&pstate.download&&pstate.download.running){fsay('Espera a que termine la descarga en marcha.',true);return}
   const u=photoLink();if(!u)return;$('furl').blur();forgetPhotos();fsay('Abriendo la página…');native.photosSearch(u);followPhotos()}
@@ -791,11 +799,11 @@ if(native){
   $('fform').onsubmit=e=>{e.preventDefault();searchPhotos()};
   $('fopen').onclick=()=>{const u=photoLink();if(u)native.photosBrowse(u)};
   $('fstop').onclick=()=>native.photosStop();
-  $('fall').onclick=()=>{for(const p of shownPhotos())off.delete(p.id);renderPhotos()};
-  $('fnone').onclick=()=>{for(const p of shownPhotos())off.add(p.id);renderPhotos()};
+  $('fall').onchange=()=>{const on=$('fall').checked;for(const p of shownPhotos())on?off.delete(p.id):off.add(p.id);renderPhotos()};
+  $('fdir').onkeydown=e=>{if(e.key==='Enter')$('fdir').blur()};
   $('fclear').onclick=()=>{native.photosClear();forgetPhotos();fsay(FHINT)};
   $('fsmall').onchange=renderPhotos;
-  $('fdl').onclick=()=>{$('fdmsg').classList.add('hide');native.photosDownload(JSON.stringify(chosenPhotos().map(p=>p.id)));followPhotos()};
+  $('fdl').onclick=()=>{$('fdmsg').classList.add('hide');native.photosDownload(JSON.stringify(chosenPhotos().map(p=>p.id)),$('fdir').value);followPhotos()};
   $('fcancel').onclick=()=>native.photosCancel();
   followPhotos(); // si la app ha tenido que recargar la página, la lista sigue ahí
 }
