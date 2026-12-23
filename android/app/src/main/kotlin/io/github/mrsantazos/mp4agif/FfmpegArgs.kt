@@ -17,16 +17,60 @@ data class Conversion(
 )
 
 /** Lo que hace falta saber de cada archivo antes de convertirlo. */
-data class Input(val path: String, val hasAudio: Boolean, val transfer: String?, val matrix: String?, val height: Int)
+data class Input(val path: String, val hasAudio: Boolean, val transfer: String?, val matrix: String?, val height: Int, val width: Int = 0) {
+    val hdr get() = transfer == "smpte2084" || transfer == "arib-std-b67"
+}
+
+/** Un trozo de un tramo: count fotogramas del resultado desde first, o hasta el final del tramo si count es null. */
+data class Part(val clip: Int, val first: Int, val count: Int?)
 
 /** Traduce los ajustes de la página a los argumentos de ffmpeg. */
 object FfmpegArgs {
+    /** Fotogramas por segundo. En GIF y PNG los cambia la velocidad; en MP4, la velocidad cambia qué momentos se eligen. */
+    fun rate(c: Conversion) =
+        if (c.format == "mp4") c.fps else (c.fps * c.speed).coerceAtMost(if (c.format == "gif") 50.0 else 1000.0)
+
+    /**
+     * Reparte un GIF o PNG en trozos para convertirlos a la vez: sus fotogramas no dependen unos de otros, y ffmpeg solo
+     * usaría un núcleo. Son más trozos que procesos porque unos núcleos son más lentos que otros.
+     */
+    fun parts(c: Conversion, workers: Int): List<Part> {
+        val size = maxOf((c.frames + workers * 3 - 1) / (workers * 3), 10)
+        return c.clips.flatMapIndexed { i, clip ->
+            val frames = Math.round((clip.end - clip.start) / c.speed * rate(c)).toInt()
+            val count = maxOf(frames / size, 1)
+            (0 until count).map { Part(i, it * size, if (it == count - 1) null else size) }
+        }
+    }
+
+    /** Bytes que puede llegar a ocupar cada ffmpeg de [buildPart], según lo medido con vídeos de hasta 4K. */
+    fun memory(c: Conversion, input: Input): Long {
+        val source = input.height.toLong() * (if (input.width > 0) input.width else input.height * 2)
+        return 60_000_000 + source * (if (input.hdr) 62 else 24) + c.width.toLong() * c.height * 50
+    }
+
+    /** Convierte un solo trozo, con los mismos fotogramas que tendría en el resultado completo. */
+    fun buildPart(c: Conversion, part: Part, input: Input, output: String): List<String> {
+        val whole = c.clips[part.clip]
+        val rate = rate(c)
+        val clip = whole.copy(start = whole.start + part.first * c.speed / rate)
+        val length = n(clip.end - clip.start)
+        // sin accurate_seek también llega el fotograma anterior al corte, que es el que se ve hasta el siguiente
+        val seek = if (part.first == 0) listOf("-ss", n(clip.start), "-t", length) else listOf("-noaccurate_seek", "-ss", n(clip.start))
+        val graph = StringBuilder("[0:v:0]")
+        if (part.first > 0) graph.append("trim=end=$length,")
+        graph.append(picture(c, clip, input, rate, false, part.count)).append("[v]")
+        if (c.format == "gif") graph.append(palette(c))
+        return COMMON + listOf("-filter_complex_threads", "1", "-threads", "1") + seek + listOf("-i", input.path) +
+            listOf("-filter_complex", graph.toString(), "-map", if (c.format == "gif") "[out]" else "[v]") +
+            listOf("-frames:v", "${part.count ?: c.frames}", "-map_metadata", "-1") + encoder(c) + output
+    }
+
     fun build(c: Conversion, inputs: List<Input>, output: String): List<String> {
         val video = c.format == "mp4"
-        // en GIF y PNG la velocidad cambia los fotogramas por segundo; en MP4, qué momentos se eligen
-        val rate = if (video) c.fps else (c.fps * c.speed).coerceAtMost(if (c.format == "gif") 50.0 else 1000.0)
+        val rate = rate(c)
         val sound = video && c.audio && inputs.any { it.hasAudio }
-        val args = mutableListOf("-nostdin", "-hide_banner", "-loglevel", "error", "-progress", "pipe:1", "-y")
+        val args = COMMON.toMutableList()
         val graph = StringBuilder()
         c.clips.forEachIndexed { i, clip ->
             val input = inputs[i]
@@ -36,24 +80,28 @@ object FfmpegArgs {
         }
         c.clips.indices.forEach { graph.append("[v$it]").append(if (sound) "[a$it]" else "") }
         graph.append("concat=n=${c.clips.size}:v=1:a=${if (sound) 1 else 0}[v]").append(if (sound) "[a]" else "")
-        if (c.format == "gif") {
-            // una paleta propia en cada fotograma, sin guardar el vídeo entero en memoria
-            graph.append(";[v]split[p][q];[p]palettegen=max_colors=${c.colors}:stats_mode=single:reserve_transparent=0[pal];")
-                .append("[q][pal]paletteuse=new=1:dither=${if (c.dither) "floyd_steinberg" else "none"}[out]")
-        }
+        if (c.format == "gif") graph.append(palette(c))
         args += listOf("-filter_complex", graph.toString(), "-map", if (c.format == "gif") "[out]" else "[v]")
         if (sound) args += listOf("-map", "[a]", "-c:a", "aac", "-b:a", "256k")
         args += listOf("-frames:v", "${c.frames}", "-map_metadata", "-1")
-        args += when (c.format) {
-            "gif" -> listOf("-gifflags", "-transdiff", "-loop", if (c.loop) "0" else "-1", "-f", "gif")
-            "png" -> listOf("-c:v", "apng", "-pred", "mixed", "-plays", if (c.loop) "0" else "1", "-f", "apng")
-            else -> listOf(
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", mapOf("max" to "16", "high" to "20").getOrDefault(c.quality, "26"),
-                "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-                "-movflags", "+faststart", "-f", "mp4",
-            )
-        }
-        return args + output
+        return args + encoder(c) + output
+    }
+
+    private val COMMON = listOf("-nostdin", "-hide_banner", "-loglevel", "error", "-progress", "pipe:1", "-y")
+
+    /** Una paleta propia en cada fotograma, sin guardar el vídeo entero en memoria. */
+    private fun palette(c: Conversion) =
+        ";[v]split[p][q];[p]palettegen=max_colors=${c.colors}:stats_mode=single:reserve_transparent=0[pal];" +
+            "[q][pal]paletteuse=new=1:dither=${if (c.dither) "floyd_steinberg" else "none"}[out]"
+
+    private fun encoder(c: Conversion) = when (c.format) {
+        "gif" -> listOf("-gifflags", "-transdiff", "-loop", if (c.loop) "0" else "-1", "-f", "gif")
+        "png" -> listOf("-c:v", "apng", "-pred", "mixed", "-plays", if (c.loop) "0" else "1", "-f", "apng")
+        else -> listOf(
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", mapOf("max" to "16", "high" to "20").getOrDefault(c.quality, "26"),
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+            "-movflags", "+faststart", "-f", "mp4",
+        )
     }
 
     /** Una copia ligera en vídeo de un GIF o PNG animado que el WebView no puede enseñar. */
@@ -63,19 +111,19 @@ object FfmpegArgs {
         "-movflags", "+faststart", "-f", "mp4", output,
     )
 
-    private fun picture(c: Conversion, clip: Clip, input: Input, rate: Double, video: Boolean): String {
+    private fun picture(c: Conversion, clip: Clip, input: Input, rate: Double, video: Boolean, count: Int? = null): String {
         val steps = mutableListOf("setpts=PTS/${n(c.speed)}", "fps=${n(rate)}:start_time=0")
+        if (count != null) steps += "trim=end_frame=$count"
         if (clip.cropW < 1 || clip.cropH < 1) {
             steps += "crop=iw*${n(clip.cropW)}:ih*${n(clip.cropH)}:iw*${n(clip.x)}:ih*${n(clip.y)}"
         }
-        val hdr = input.transfer == "smpte2084" || input.transfer == "arib-std-b67"
-        if (hdr) {
+        if (input.hdr) {
             // los móviles graban en HDR: sin esto, los colores salen apagados. 203 nits es el blanco normal en HDR
             steps += "setparams=color_trc=${input.transfer}:color_primaries=bt2020:colorspace=bt2020nc"
             steps += "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak=5:param=0.6"
             steps += "zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
         }
-        val guess = if (!hdr && input.matrix in setOf(null, "unknown") && input.height >= 720) ":in_color_matrix=bt709" else ""
+        val guess = if (!input.hdr && input.matrix in setOf(null, "unknown") && input.height >= 720) ":in_color_matrix=bt709" else ""
         val target = if (video) ":out_color_matrix=bt709:out_range=tv" else ""
         steps += "scale=${clip.width}:${clip.height}:flags=lanczos$guess$target"
         steps += "format=${if (video) "yuv420p" else "rgb24"}"
