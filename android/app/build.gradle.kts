@@ -26,8 +26,8 @@ android {
         applicationId = "io.github.mrsantazos.mp4agif"
         minSdk = 29
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.9"
+        versionCode = 14
+        versionName = "1.10"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     splits.abi {
@@ -63,6 +63,7 @@ dependencies {
     implementation("io.github.junkfood02.youtubedl-android:library:$youtubedlAndroid")
     implementation("io.github.junkfood02.youtubedl-android:ffmpeg:$youtubedlAndroid")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517") // en las pruebas sin dispositivo, el de Android está vacío
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
 }

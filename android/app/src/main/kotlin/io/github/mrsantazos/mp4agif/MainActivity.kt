@@ -61,6 +61,7 @@ class MainActivity : Activity() {
         root.addView(web)
         root.keepClearOfBars()
         Photos.init(this)
+        Cast.init(this)
         photoSearch = PhotoSearch(this, root)
         setContentView(root)
         if (savedInstanceState == null) readSharedLink(intent)
@@ -80,6 +81,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         BackgroundWork.appVisible = false
+        Cast.search(false)
         super.onStop()
     }
 
@@ -111,6 +113,7 @@ class MainActivity : Activity() {
             .addPathHandler("/video/") { id -> extractor.file(id)?.let(::serve) }
             .addPathHandler("/result/") { id -> converter.file(id)?.let(::serve) }
             .addPathHandler("/photo/") { id -> Photos.thumb(id) }
+            .addPathHandler("/cast/") { id -> Cast.thumb(id) }
             .addPathHandler("/preview/") { id -> converter.previewFile(id)?.let(::serve) }
             .build()
 
@@ -166,17 +169,21 @@ class MainActivity : Activity() {
             web.evaluateJavascript("window.followPhotos&&followPhotos()", null)
             return
         }
-        if (requestCode != PICK_VIDEOS) return super.onActivityResult(requestCode, resultCode, data)
-        val clip = data?.clipData
-        val uris = when {
-            resultCode != RESULT_OK || data == null -> null
-            clip != null -> Array(clip.itemCount) { clip.getItemAt(it).uri }
-            else -> data.data?.let { arrayOf(it) }
+        if (requestCode == PICK_CAST) {
+            if (resultCode == RESULT_OK && data != null) Cast.addPicked(urisOf(data))
+            return
         }
+        if (requestCode != PICK_VIDEOS) return super.onActivityResult(requestCode, resultCode, data)
+        val uris = data?.takeIf { resultCode == RESULT_OK }?.let(::urisOf)?.takeIf { it.isNotEmpty() }?.toTypedArray()
         // antes de avisar a la página, que los pide en cuanto recibe los archivos
         pickedFiles.set(converter.register(uris.orEmpty().toList()))
         fileCallback?.onReceiveValue(uris)
         fileCallback = null
+    }
+
+    private fun urisOf(data: Intent): List<Uri> {
+        val clip = data.clipData ?: return listOfNotNull(data.data)
+        return (0 until clip.itemCount).map { clip.getItemAt(it).uri }
     }
 
     /** Lo que index.html ve como window.Android. */
@@ -211,10 +218,41 @@ class MainActivity : Activity() {
             runOnUiThread(::askForNotifications)
             Photos.download(JSONArray(ids).let { list -> (0 until list.length()).map(list::getInt) }, folder)
         }
+        @JavascriptInterface fun photosCast(ids: String) =
+            Photos.toCast(JSONArray(ids).let { list -> (0 until list.length()).map(list::getInt) })
         @JavascriptInterface fun photosCancel() = Photos.cancelDownload()
         @JavascriptInterface fun state(id: String) = extractor.state(id)
         @JavascriptInterface fun pick(id: String, item: Int, height: Int) = extractor.pick(id, item, height)
         @JavascriptInterface fun cancel(id: String) = extractor.cancel(id)
+        /** Busca teles en la red mientras se está viendo la lista. */
+        @JavascriptInterface fun castSearch(on: Boolean) = Cast.search(on)
+        @JavascriptInterface fun castState() = Cast.state()
+        @JavascriptInterface fun castList() = Cast.describe()
+        @JavascriptInterface fun castPick() = runOnUiThread {
+            // con este selector, el permiso para leer los archivos dura lo que dure la lista
+            val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*")).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            try {
+                @Suppress("DEPRECATION") startActivityForResult(pick, PICK_CAST)
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(applicationContext, R.string.no_picker, Toast.LENGTH_LONG).show()
+            }
+        }
+        /** Añade el vídeo extraído de un enlace, o el resultado de una conversión. */
+        @JavascriptInterface fun castAdd(id: String, name: String) =
+            (extractor.file(id) ?: converter.file(id))?.let { Cast.addFile(it, name) } ?: false
+        @JavascriptInterface fun castPlay(device: String, item: String): Boolean {
+            runOnUiThread(::askForNotifications)
+            return Cast.play(device, item)
+        }
+        /** action: pause, resume, next, previous o stop. */
+        @JavascriptInterface fun castControl(action: String) = Cast.control(action)
+        @JavascriptInterface fun castSeek(time: Double) = Cast.player.seek(time)
+        @JavascriptInterface fun castVolume(level: Double) = Cast.player.setVolume(level)
+        @JavascriptInterface fun castMove(id: String, by: Int) = Cast.player.move(id, by)
+        @JavascriptInterface fun castRemove(id: String) = Cast.remove(id)
+        @JavascriptInterface fun castClear() = Cast.clear()
+        @JavascriptInterface fun castOptions(seconds: Int, repeat: Boolean) = Cast.options(seconds, repeat)
         @JavascriptInterface fun takeSharedLink(): String? = sharedLink.getAndSet(null)
         @JavascriptInterface fun saveOriginal(id: String, name: String) = copy(extractor.file(id), name)
         @JavascriptInterface fun saveResult(id: String, name: String) = copy(converter.file(id), name)
@@ -279,5 +317,6 @@ class MainActivity : Activity() {
         const val BROWSE = 2
         const val NOTIFICATIONS = 3
         const val BROWSE_PHOTOS = 4
+        const val PICK_CAST = 5
     }
 }

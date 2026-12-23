@@ -25,6 +25,14 @@
     <string name="extracting">Trayendo el vídeo</string>
     <string name="saved">Guardado en la galería</string>
     <string name="no_viewer">No hay ninguna app para abrirlo. El archivo está guardado en la galería.</string>
+    <string name="no_picker">Este móvil no tiene ninguna app para elegir archivos.</string>
+    <string name="cast_channel">Lista en la tele</string>
+    <string name="cast_connecting">Conectando con %s</string>
+    <string name="cast_on">En %1$s · %2$d de %3$d</string>
+    <string name="cast_next">Siguiente</string>
+    <string name="cast_pause">Pausar</string>
+    <string name="cast_resume">Seguir</string>
+    <string name="cast_stop">Parar</string>
     <string name="channel_running">Conversiones en marcha</string>
     <string name="channel_finished">Conversiones terminadas</string>
     <color name="red">#d3342b</color>

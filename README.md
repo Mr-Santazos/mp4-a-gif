@@ -36,6 +36,7 @@ La carpeta `android/` contiene una app con la misma página dentro, que además 
 - Si el vídeo tiene varias resoluciones, o la página varios vídeos, se elige cuál traer. Lo mismo ocurre al usar el servidor.
 - «Abrir la página» muestra la web dentro de la app. Sirve para los vídeos que solo se cargan al pulsar «play» (la app detecta el archivo que pide el reproductor) y para las webs que exigen iniciar sesión, como Instagram o X.
 - La pestaña «Fotos» descarga de una vez las fotos de una web: ver [Fotos de una web](#fotos-de-una-web).
+- La pestaña «Tele» reproduce una lista de vídeos, fotos y GIF en un Chromecast: ver [En la tele](#en-la-tele).
 - Las sesiones iniciadas ahí se quedan en el móvil y se usan también con los enlaces pegados. Se borran con «Cerrar las sesiones de webs», al final de la página.
 - Al abrirse busca si hay una versión nueva en [Releases](https://github.com/mr-santazos/mp4-a-gif/releases). Solo si la hay, aparece arriba a la derecha el botón «Actualizar», que la instala sin desinstalar nada.
 - Convierte con el ffmpeg incluido, con los archivos en disco: el tamaño no depende de la memoria del navegador, sino del espacio libre. El vídeo elegido se copia mientras se convierte.
@@ -53,6 +54,16 @@ La carpeta `android/` contiene una app con la misma página dentro, que además 
 - Solo salen las fotos que la web llega a cargar: en un carrusel hay que pasarlas, y en un álbum, abrirlo. No funciona con webs sin cifrar (`http://`).
 
 La web se examina con `android/app/src/main/assets/photos.js`.
+
+### En la tele
+
+- La pestaña «Tele» lleva una lista de reproducción, que se conserva al cerrar la app. Admite vídeos de un enlace, fotos de una web (se eligen en «Fotos») y fotos, GIF y vídeos del móvil. También se pueden añadir el vídeo abierto en «Vídeos» y el resultado de una conversión.
+- Funciona con los Chromecast y con las teles y pantallas que llevan Google Cast, en el mismo wifi que el móvil. No funciona con las que solo tienen AirPlay, Miracast o DLNA.
+- La tele lee los archivos del móvil por la red de casa, sin pasar por internet: el móvil tiene que seguir encendido y en el wifi. Se puede cambiar de aplicación o apagar la pantalla; la notificación lleva los mandos.
+- Cada foto o GIF se ve el tiempo elegido. Lo último de la lista, si es una foto o un GIF, se queda en la tele hasta que se pare.
+- Las fotos se reducen a 1080p y los GIF y PNG animados se mandan como vídeo. Los vídeos van tal cual si la tele los admite; si no (por ejemplo, HEVC en un Chromecast), se convierten antes a H.264 de hasta 1080p, y uno largo puede tardar minutos.
+
+`CastConnection.kt` habla el protocolo de Google Cast directamente, sin Google Play Services. Las pruebas usan un Chromecast de mentira (`FakeCast.kt`).
 
 Se instala con el APK de [Releases](https://github.com/mr-santazos/mp4-a-gif/releases/latest). La mayoría de los móviles usan la versión `arm64-v8a`; los más antiguos, `armeabi-v7a`. Para compilarla hacen falta el SDK de Android y JDK 21:
 

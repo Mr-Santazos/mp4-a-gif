@@ -129,6 +129,14 @@ object Photos {
         }
     }
 
+    /** Las añade a la lista de la tele, descargando cada una a su mejor tamaño. */
+    fun toCast(ids: List<Int>): Int {
+        val wanted = ids.toSet()
+        return Cast.addDownloads(list.list().filter { it.id in wanted }.map { photo ->
+            PhotoFetch.nameOf(photo.urls.first(), "image/jpeg").removeSuffix(".jpg") to { file: File -> fetch.best(photo, file) }
+        })
+    }
+
     fun cancelDownload() {
         download?.cancelled = true
     }

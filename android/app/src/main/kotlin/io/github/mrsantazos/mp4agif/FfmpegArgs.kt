@@ -111,18 +111,46 @@ object FfmpegArgs {
         "-movflags", "+faststart", "-f", "mp4", output,
     )
 
+    /** Los móviles graban en HDR: sin esto, los colores salen apagados. 203 nits es el blanco normal en HDR. */
+    private fun toneMap(input: Input) = listOf(
+        "setparams=color_trc=${input.transfer}:color_primaries=bt2020:colorspace=bt2020nc",
+        "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak=5:param=0.6",
+        "zscale=t=bt709:m=bt709:r=tv,format=yuv420p",
+    )
+
+    /** Un MP4 que admite cualquier Chromecast: H.264 de hasta 1080p y 30 fps. */
+    fun forTv(input: Input, output: String): List<String> {
+        val filters = (if (input.hdr) toneMap(input) else emptyList()) + TV_SIZE + "format=yuv420p"
+        return COMMON + listOf("-i", input.path, "-map", "0:v:0", "-map", "0:a:0?", "-vf", filters.joinToString(","), "-fpsmax", "30") +
+            listOf("-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "10M", "-bufsize", "20M") + TV_LEVEL +
+            listOf("-c:a", "aac", "-b:a", "192k", "-ac", "2", "-map_metadata", "-1", "-movflags", "+faststart", "-f", "mp4", output)
+    }
+
+    /** Lo mismo, si ya es H.264 y solo falla el tipo de archivo. */
+    fun repackForTv(input: String, output: String) =
+        COMMON + listOf("-i", input, "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-movflags", "+faststart", "-f", "mp4", output)
+
+    /** Un GIF o PNG animado, una sola vuelta. */
+    fun animationForTv(input: String, output: String) =
+        COMMON + listOf("-i", input, "-vf", "fps=$TV_FPS,$TV_SIZE,format=yuv420p", "-an") +
+            listOf("-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-maxrate", "12M", "-bufsize", "24M") + TV_LEVEL +
+            listOf("-movflags", "+faststart", "-f", "mp4", output)
+
+    /** Repite un vídeo sin volver a codificarlo. */
+    fun repeat(input: String, times: Int, output: String) =
+        COMMON + listOf("-stream_loop", "${times - 1}", "-i", input, "-c", "copy", "-movflags", "+faststart", "-f", "mp4", output)
+
+    const val TV_FPS = 30
+    private const val TV_SIZE = "scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bicubic,setsar=1"
+    private val TV_LEVEL = listOf("-profile:v", "high", "-level", "4.1")
+
     private fun picture(c: Conversion, clip: Clip, input: Input, rate: Double, video: Boolean, count: Int? = null): String {
         val steps = mutableListOf("setpts=PTS/${n(c.speed)}", "fps=${n(rate)}:start_time=0")
         if (count != null) steps += "trim=end_frame=$count"
         if (clip.cropW < 1 || clip.cropH < 1) {
             steps += "crop=iw*${n(clip.cropW)}:ih*${n(clip.cropH)}:iw*${n(clip.x)}:ih*${n(clip.y)}"
         }
-        if (input.hdr) {
-            // los móviles graban en HDR: sin esto, los colores salen apagados. 203 nits es el blanco normal en HDR
-            steps += "setparams=color_trc=${input.transfer}:color_primaries=bt2020:colorspace=bt2020nc"
-            steps += "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak=5:param=0.6"
-            steps += "zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
-        }
+        if (input.hdr) steps += toneMap(input)
         val guess = if (!input.hdr && input.matrix in setOf(null, "unknown") && input.height >= 720) ":in_color_matrix=bt709" else ""
         val target = if (video) ":out_color_matrix=bt709:out_range=tv" else ""
         steps += "scale=${clip.width}:${clip.height}:flags=lanczos$guess$target"
