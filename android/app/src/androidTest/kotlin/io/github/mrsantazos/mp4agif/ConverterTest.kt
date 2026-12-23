@@ -69,7 +69,7 @@ class ConverterTest {
 
     private fun spec(format: String, source: String) = JSONObject()
         .put("format", format).put("width", 160).put("height", 120).put("rotation", 90)
-        .put("fps", 5).put("speed", 1).put("frames", 10).put("loop", true).put("colors", 256).put("dither", true)
+        .put("fps", 20).put("speed", 1).put("frames", 40).put("loop", true).put("colors", 256).put("dither", true)
         .put("quality", "max").put("audio", true)
         .put("clips", JSONArray().put(
             JSONObject().put("source", source).put("start", 0).put("end", 2)
