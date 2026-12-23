@@ -39,6 +39,7 @@ La carpeta `android/` contiene una app con la misma página dentro, que además 
 - «Buscar actualizaciones», al final de la página, instala la última versión publicada en [Releases](https://github.com/mr-santazos/mp4-a-gif/releases) sin desinstalar nada.
 - Convierte con el ffmpeg incluido, con los archivos en disco: el tamaño no depende de la memoria del navegador, sino del espacio libre. El vídeo elegido se copia mientras se convierte.
 - La conversión sigue al cambiar de aplicación o apagar la pantalla, con el avance en una notificación.
+- Los GIF y PNG animados se convierten en trozos, con un ffmpeg por núcleo del móvil (según la memoria libre), y luego se unen. Android reserva los núcleos más rápidos a la app que está a la vista, así que en segundo plano siempre va algo más lento.
 - Los resultados se guardan en la galería, en la carpeta «MP4 a GIF».
 - Si una web cambia y la extracción falla, la app descarga la última versión de yt-dlp y lo reintenta.
 
