@@ -1049,10 +1049,10 @@ if(native){
   followPhotos(); // si la app ha tenido que recargar la página, la lista sigue ahí
 }
 
-// ---- Tele: una lista que se ve en un Chromecast, solo en la app de Android ----
+// ---- Tele: una lista que se ve en la tele, solo en la app de Android ----
 // La lista y la reproducción las lleva la app (Cast.kt), y siguen aunque se cierre esta pantalla
 const tsay=sayIn('tmsg'),TUI={say:tsay,prog:progIn('tbar'),box:'tchoose',opts:'topts',res:'tres',ok:'tok'};
-const THINT='Haz una lista con lo que quieras y mándala a un Chromecast o a una tele con Google Cast. El móvil y la tele tienen que estar en el mismo wifi.';
+const THINT='Haz una lista con lo que quieras y mándala a la tele. Sirven las Samsung, LG y otras con DLNA, y las que tienen Google Cast o Chromecast. El móvil y la tele tienen que estar en el mismo wifi.';
 const TFULL='La lista está llena: caben 300 cosas.';
 let tlink=null,tele=null,titems=[],trev=-1,tfollow=false,tdev='',tsince=0,tdrag=false,tvolAt=0;
 const things=n=>n===1?'1 elemento':n+' elementos';
@@ -1099,7 +1099,7 @@ function renderTele(){
     for(const d of list){const b=document.createElement('button'),t=document.createElement('span'),m=document.createElement('small');b.setAttribute('aria-pressed',d.id===tdev);
       b.innerHTML='<svg class="ic"><use href="#i-cast"/></svg>';t.textContent=d.name;m.textContent=d.model;t.append(m);b.append(t);b.onclick=()=>{tdev=d.id;renderTele()};D.append(b)}}
   const device=list.find(d=>d.id===tdev),here=on&&s.device&&s.device.id===tdev;
-  $('tdmsg').textContent=s.devices.length?'':Date.now()-tsince<9000?'Buscando teles en tu wifi…':'No aparece ninguna tele. Comprueba que está encendida, que tiene Chromecast o Google Cast y que está en el mismo wifi que el móvil, sin VPN ni red de invitados.';
+  $('tdmsg').textContent=s.devices.length?'':Date.now()-tsince<9000?'Buscando teles en tu wifi…':'No aparece ninguna tele. Comprueba que está encendida y en el mismo wifi que el móvil, sin VPN ni red de invitados.';
   $('tfail').textContent=on?'':s.message||'';
   $('tplay').classList.toggle('hide',!!here);$('tplay').disabled=!titems.length||!device;
   $('tplayt').textContent=!titems.length?'Añade algo a la lista':device?'Reproducir en '+device.name:'Elige una tele';
@@ -1112,7 +1112,7 @@ function renderTele(){
   if(!on)return;
   const it=titems.find(t=>t.id===s.item),video=!!it&&it.kind==='video',prep=s.preparing&&s.preparing.id===s.item?s.preparing.progress:null,p=s.phase;
   $('tstate').textContent=p==='connecting'?`Conectando con ${s.device.name}…`:p==='preparing'?(prep===null?'Preparándolo para la tele…':`Convirtiendo el vídeo para que la tele lo admita… ${Math.round(prep*100)} %`)
-    :p==='loading'||p==='buffering'?'Cargando en la tele…':`${p==='paused'?'En pausa':'En '+s.device.name} · ${s.index+1} de ${s.total}`;
+    :p==='loading'||p==='buffering'?(s.device.dlna?'Cargando en la tele… Si te pregunta si dejas conectar el móvil, acepta con el mando.':'Cargando en la tele…'):`${p==='paused'?'En pausa':'En '+s.device.name} · ${s.index+1} de ${s.total}`;
   $('ttitle').textContent=it?it.title:'';progIn('tprep')(p==='preparing'?prep:null);
   const seek=video&&s.duration>0&&/playing|paused|buffering/.test(p);$('tposw').classList.toggle('hide',!seek);
   if(seek&&!tdrag){$('tpos').max=s.duration;$('tpos').value=s.time;$('tpos0').textContent=clock(s.time);$('tpos1').textContent=clock(s.duration);paintSl($('tpos'))}

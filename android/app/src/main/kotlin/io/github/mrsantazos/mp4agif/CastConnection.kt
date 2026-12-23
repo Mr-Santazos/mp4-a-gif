@@ -17,29 +17,11 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
 import kotlin.concurrent.thread
 
-/** Lo que cuenta la tele de lo que está enseñando. */
-data class MediaState(val player: String, val idleReason: String?, val time: Double?, val duration: Double?)
-
-/** Lo que se manda a la tele. */
-data class Media(val url: String, val type: String, val title: String?)
-
 /**
  * La conexión con un Chromecast, o con una tele que lo lleve dentro. Abre en ella el reproductor de Google para archivos
- * y lo maneja. Los avisos de [Listener] llegan desde otro hilo.
+ * y lo maneja.
  */
-class CastConnection(private val host: String, private val port: Int, private val listener: Listener) {
-    interface Listener {
-        /** El reproductor está abierto: ya se puede usar [load]. */
-        fun onReady(connection: CastConnection)
-        /** Novedades de lo último que se ha mandado con [load]. */
-        fun onMedia(connection: CastConnection, state: MediaState)
-        /** La tele no puede con lo último que se ha mandado. */
-        fun onFailed(connection: CastConnection)
-        fun onVolume(connection: CastConnection, level: Double)
-        /** taken: la tele se ha puesto con otra cosa, o alguien la ha parado. Si no, se ha perdido la conexión. */
-        fun onClosed(connection: CastConnection, taken: Boolean)
-    }
-
+class CastConnection(private val host: String, private val port: Int, private val listener: TvLink.Listener) : TvLink {
     private val requests = AtomicInteger()
     private val out = Executors.newSingleThreadScheduledExecutor()
     private lateinit var socket: Socket
@@ -54,11 +36,9 @@ class CastConnection(private val host: String, private val port: Int, private va
     private var url: String? = null
     private var mediaSession: Int? = null
 
-    /** La dirección del móvil en la red de la tele. */
-    val localAddress: String get() = socket.localAddress.hostAddress.orEmpty().substringBefore('%').let { if (':' in it) "[$it]" else it }
+    override val localAddress: String get() = socket.localAddress.hostAddress.orEmpty().substringBefore('%').let { if (':' in it) "[$it]" else it }
 
-    /** Bloquea hasta conectar. Lanza IOException si no se puede. */
-    fun open() {
+    override fun open() {
         val plain = Socket()
         try {
             plain.connect(InetSocketAddress(host, port), TIMEOUT)
@@ -81,7 +61,7 @@ class CastConnection(private val host: String, private val port: Int, private va
         send(PLATFORM, RECEIVER, request("LAUNCH").put("appId", PLAYER))
     }
 
-    fun load(media: Media, at: Double) = synchronized(lock) {
+    override fun load(media: Media, at: Double): Unit = synchronized(lock) {
         val image = media.type.startsWith("image/")
         val request = request("LOAD")
         loading = request.getInt("requestId")
@@ -96,16 +76,15 @@ class CastConnection(private val host: String, private val port: Int, private va
         send(transport ?: return, MEDIA, request)
     }
 
-    fun play() = control("PLAY")
-    fun pause() = control("PAUSE")
-    fun seek(time: Double) = control("SEEK") { put("currentTime", time) }
-    fun askState() = control("GET_STATUS")
+    override fun play() = control("PLAY")
+    override fun pause() = control("PAUSE")
+    override fun seek(time: Double) = control("SEEK") { put("currentTime", time) }
+    override fun askState() = control("GET_STATUS")
 
-    fun volume(level: Double) =
+    override fun volume(level: Double) =
         send(PLATFORM, RECEIVER, request("SET_VOLUME").put("volume", JSONObject().put("level", level.coerceIn(0.0, 1.0))))
 
-    /** Cierra el reproductor de la tele y la conexión. No avisa con [Listener.onClosed]. */
-    fun stop() {
+    override fun stop() {
         if (closed) return
         closed = true
         try {
@@ -175,7 +154,7 @@ class CastConnection(private val host: String, private val port: Int, private va
             "RECEIVER_STATUS" -> receiver(json.optJSONObject("status") ?: return)
             "MEDIA_STATUS" -> media(json)
             "LOAD_FAILED", "INVALID_PLAYER_STATE", "INVALID_REQUEST" ->
-                if (synchronized(lock) { json.optInt("requestId") == loading }) listener.onFailed(this)
+                synchronized(lock) { url?.takeIf { json.optInt("requestId") == loading } }?.let { listener.onFailed(this, it) }
         }
     }
 
@@ -196,18 +175,18 @@ class CastConnection(private val host: String, private val port: Int, private va
 
     private fun media(json: JSONObject) {
         val list = json.optJSONArray("status") ?: return
-        val ours = synchronized(lock) {
+        val (ours, about) = synchronized(lock) {
             val all = (0 until list.length()).map(list::getJSONObject)
             // la tele sigue contando cosas de lo anterior un momento después de mandarle algo nuevo
             val found = all.firstOrNull {
                 mediaSession != null && it.optInt("mediaSessionId") == mediaSession ||
                     it.optJSONObject("media")?.optString("contentId") == url
             } ?: all.firstOrNull { mediaSession == null && loading != 0 && json.optInt("requestId") == loading }
-            found?.also { mediaSession = it.optInt("mediaSessionId") }
+            found?.let { mediaSession = it.optInt("mediaSessionId"); it to url!! }
         } ?: return
         fun number(value: Double?) = value?.takeIf { it.isFinite() && it >= 0 }
         listener.onMedia(
-            this, MediaState(
+            this, about, MediaState(
                 ours.optString("playerState"), ours.optString("idleReason").ifEmpty { null },
                 number(ours.optDouble("currentTime")), number(ours.optJSONObject("media")?.optDouble("duration"))
             )

@@ -5,8 +5,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
-/** Una tele de la red. */
-data class CastDevice(val id: String, val name: String, val model: String, val host: String, val port: Int)
+/** Una tele de la red. dlna: solo en las que no se manejan con Google Cast. */
+data class CastDevice(val id: String, val name: String, val model: String, val host: String, val port: Int, val dlna: DlnaUrls? = null)
 
 /** Algo de la lista. source: la ruta de un archivo de la app, o la dirección content:// de uno del móvil. */
 class CastItem(val id: String, val kind: String, val title: String, val type: String, val source: String) {
@@ -52,13 +52,15 @@ class CastPlayer(private val source: Source) {
     private var revision = 0
     private var phase = Phase.OFF
     private var device: CastDevice? = null
-    private var connection: CastConnection? = null
+    private var connection: TvLink? = null
     private var ready = false
     /** Se ha llegado a conectar con esta tele desde que se le dio a reproducir. */
     private var reached = false
     private var current: CastItem? = null
     /** Cambia con cada cosa que se manda, para no hacer caso de lo que llegue tarde. */
     private var turn = 0
+    /** La dirección de lo último que se ha mandado. */
+    private var sent = ""
     private var failures = 0
     private var retries = 0
     private val converted = HashSet<String>()
@@ -230,7 +232,7 @@ class CastPlayer(private val source: Source) {
         phase = Phase.CONNECTING
         ready = false
         val mine = ++turn
-        val link = CastConnection(to.host, to.port, events)
+        val link = if (to.dlna != null) DlnaConnection(to.dlna, events) else CastConnection(to.host, to.port, events)
         connection = link
         source.changed()
         network.execute {
@@ -246,7 +248,7 @@ class CastPlayer(private val source: Source) {
 
     private fun later(seconds: Long, task: () -> Unit) = clock.schedule({ synchronized(this) { task() } }, seconds, TimeUnit.SECONDS)
 
-    private fun lost(link: CastConnection) {
+    private fun lost(link: TvLink) {
         if (link !== connection) return
         link.stop()
         val to = device ?: return
@@ -280,7 +282,8 @@ class CastPlayer(private val source: Source) {
                 phase = Phase.LOADING
                 source.changed()
                 // con el número, la dirección cambia aunque se repita: así se distingue de la vez anterior
-                link.load(Media("http://${link.localAddress}:${source.port}${media.path}?$mine", media.type, item.title.takeIf { item.kind == CastItem.VIDEO }), at)
+sent = "http://${link.localAddress}:${source.port}${media.path.replaceFirst("/", "/$mine/")}"
+                link.load(Media(sent, media.type, item.title.takeIf { item.kind == CastItem.VIDEO }), at)
                 later(LOAD_SECONDS) { if (turn == mine && phase == Phase.LOADING) rejected() }
             }
         }
@@ -351,19 +354,20 @@ class CastPlayer(private val source: Source) {
         }
     }
 
-    private val events = object : CastConnection.Listener {
-        private fun mine(link: CastConnection, task: () -> Unit) = synchronized(this@CastPlayer) { if (link === connection) task() }
+    private val events = object : TvLink.Listener {
+        private fun mine(link: TvLink, task: () -> Unit) = synchronized(this@CastPlayer) { if (link === connection) task() }
 
-        override fun onReady(connection: CastConnection) = mine(connection) {
+        override fun onReady(link: TvLink) = mine(link) {
             ready = true
             reached = true
             poll?.cancel(false)
-            poll = clock.scheduleWithFixedDelay({ connection.askState() }, POLL_SECONDS, POLL_SECONDS, TimeUnit.SECONDS)
+            poll = clock.scheduleWithFixedDelay({ link.askState() }, POLL_SECONDS, POLL_SECONDS, TimeUnit.SECONDS)
             val item = current?.takeIf { it in items } ?: items.firstOrNull()
             if (item == null) stop() else start(item, if (item.kind == CastItem.VIDEO) time else 0.0)
         }
 
-        override fun onMedia(connection: CastConnection, state: MediaState) = mine(connection) {
+        override fun onMedia(link: TvLink, url: String, state: MediaState) = mine(link) {
+            if (url != sent) return@mine
             if (phase == Phase.PREPARING || phase == Phase.CONNECTING || phase == Phase.OFF) return@mine // aún habla de lo anterior
             if (state.player == "IDLE" && state.idleReason == "ERROR") return@mine rejected()
             if (current?.kind == CastItem.IMAGE) {
@@ -389,16 +393,18 @@ class CastPlayer(private val source: Source) {
             source.changed()
         }
 
-        override fun onFailed(connection: CastConnection) = mine(connection) {
-            if (phase != Phase.PREPARING && phase != Phase.CONNECTING && phase != Phase.OFF) rejected()
+        override fun onFailed(link: TvLink, url: String) = mine(link) {
+            if (url == sent && phase != Phase.PREPARING && phase != Phase.CONNECTING && phase != Phase.OFF) rejected()
         }
 
-        override fun onVolume(connection: CastConnection, level: Double) = mine(connection) {
+        override fun onDenied(link: TvLink) = mine(link) { stop(DENIED) }
+
+        override fun onVolume(link: TvLink, level: Double) = mine(link) {
             volume = level
         }
 
-        override fun onClosed(connection: CastConnection, taken: Boolean) = mine(connection) {
-            if (taken) stop(TAKEN) else lost(connection)
+        override fun onClosed(link: TvLink, taken: Boolean) = mine(link) {
+            if (taken) stop(TAKEN) else lost(link)
         }
     }
 
@@ -409,6 +415,7 @@ class CastPlayer(private val source: Source) {
         const val RETRY_SECONDS = 2L
         const val MAX_RETRIES = 3
         const val UNREACHABLE = "No se ha podido conectar con la tele. Comprueba que está encendida y en el mismo wifi que el móvil."
+        const val DENIED = "La tele no ha dado permiso al móvil. Vuelve a intentarlo y acéptalo en su pantalla. Si no pregunta, búscalo en los ajustes de la tele, en la conexión de dispositivos externos."
         const val LOST = "Se ha perdido la conexión con la tele."
         const val TAKEN = "La tele ha dejado de mostrar la lista: se ha parado desde otro sitio o la está usando otra app."
     }

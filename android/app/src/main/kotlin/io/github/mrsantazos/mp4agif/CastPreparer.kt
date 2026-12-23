@@ -30,7 +30,7 @@ class CastPreparer(private val context: Context, private val folder: File) {
         }
     }
 
-    private class Done(val ready: CastReady, val files: List<File>, val seconds: Int, val converted: Boolean, val forBasic: Boolean)
+    private class Done(val ready: CastReady, val files: List<File>, val seconds: Int, val converted: Boolean, val forBasic: Boolean, val dlna: Boolean)
 
     private val worker = Executors.newSingleThreadExecutor()
     private val done = HashMap<String, Done>()
@@ -56,7 +56,7 @@ class CastPreparer(private val context: Context, private val folder: File) {
         worker.execute {
             val answer = runCatching {
                 if (job.cancelled) throw IOException("cancelado")
-                make(job, isBasic(device.model), seconds, convert)
+                make(job, device, seconds, convert)
             }
             answer.exceptionOrNull()?.let { if (!job.cancelled) Log.e(TAG, "${item.kind} ${item.type}", it) }
             progress = null
@@ -88,13 +88,15 @@ class CastPreparer(private val context: Context, private val folder: File) {
         done.keys.removeAll(old.keys)
     }
 
-    private fun make(job: Job, basic: Boolean, seconds: Int, convert: Boolean): CastReady {
+    private fun make(job: Job, device: CastDevice, seconds: Int, convert: Boolean): CastReady {
         val item = job.item
+        val dlna = device.dlna != null
+        val basic = !dlna && isBasic(device.model)
         synchronized(this) { done[item.id] }?.let {
             val valid = when (item.kind) {
                 CastItem.ANIMATION -> it.seconds == seconds
-                CastItem.VIDEO -> it.converted || !convert && (it.forBasic || !basic)
-                else -> true
+                CastItem.VIDEO -> it.converted || !convert && it.dlna == dlna && (it.forBasic || !basic)
+                else -> it.converted || it.dlna == dlna
             }
             // el servidor puede ser otro
             if (valid) return share(item, it)
@@ -105,11 +107,11 @@ class CastPreparer(private val context: Context, private val folder: File) {
         fun file(extension: String) = File(folder, "${item.id}-${++created}.$extension").also { files += it }
         try {
             val (content, type, converted) = when (item.kind) {
-                CastItem.IMAGE -> image(item, ::file)
+                CastItem.IMAGE -> image(item, dlna, ::file)
                 CastItem.ANIMATION -> animation(job, seconds, ::file)
-                else -> video(job, basic, convert, ::file)
+                else -> video(job, basic, dlna, convert, ::file)
             }
-            val made = Done(CastReady("", type), files, seconds, converted, basic)
+            val made = Done(CastReady("", type), files, seconds, converted, basic, dlna)
             contents[item.id] = content
             synchronized(this) { done.put(item.id, made) }?.files?.forEach(File::delete)
             return share(item, made)
@@ -128,7 +130,7 @@ class CastPreparer(private val context: Context, private val folder: File) {
 
     // ---- fotos ----
 
-    private fun image(item: CastItem, file: (String) -> File): Triple<MediaServer.Content, String, Boolean> {
+    private fun image(item: CastItem, dlna: Boolean, file: (String) -> File): Triple<MediaServer.Content, String, Boolean> {
         val source = if (item.isUri) ImageDecoder.createSource(context.contentResolver, Uri.parse(item.source)) else ImageDecoder.createSource(File(item.source))
         var moves = false
         // también la pone derecha si el móvil la guardó girada
@@ -139,8 +141,8 @@ class CastPreparer(private val context: Context, private val folder: File) {
             if (scale < 1) decoder.setTargetSize(maxOf(1, (info.size.width * scale).toInt()), maxOf(1, (info.size.height * scale).toInt()))
         }
         try {
-            // un WebP animado: ffmpeg no sabe abrirlo, pero la tele sí
-            if (moves && item.type == "image/webp") return Triple(content(item, file), item.type, false)
+            // un WebP animado: ffmpeg no sabe abrirlo, pero los Chromecast sí
+            if (moves && !dlna && item.type == "image/webp") return Triple(content(item, file), item.type, false)
             val out = file("jpg")
             out.outputStream().use { if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it)) throw IOException("no se puede guardar") }
             return Triple(MediaServer.FileContent(out), "image/jpeg", true)
@@ -156,7 +158,7 @@ class CastPreparer(private val context: Context, private val folder: File) {
         var frames = 0
         run(job, "ffmpeg", FfmpegArgs.animationForTv(input.path, once.path)) { line -> number(line, "frame=")?.let { frames = it.toInt() } }
         // un GIF de una sola imagen es una foto
-        if (frames < 4) return image(job.item, file)
+        if (frames < 4) return image(job.item, true, file)
         // las vueltas enteras que hagan falta para que esté en la tele el tiempo de una foto
         val times = ceil(seconds * FfmpegArgs.TV_FPS / frames.toDouble()).toInt().coerceIn(1, MAX_LOOPS)
         if (times == 1) return Triple(MediaServer.FileContent(once), "video/mp4", true)
@@ -170,11 +172,12 @@ class CastPreparer(private val context: Context, private val folder: File) {
 
     private class Tracks(val video: String?, val audio: String?, val width: Int, val height: Int, val seconds: Double)
 
-    private fun video(job: Job, basic: Boolean, convert: Boolean, file: (String) -> File): Triple<MediaServer.Content, String, Boolean> {
+    private fun video(job: Job, basic: Boolean, dlna: Boolean, convert: Boolean, file: (String) -> File): Triple<MediaServer.Content, String, Boolean> {
         val item = job.item
         val tracks = runCatching { tracks(item) }.onFailure { Log.w(TAG, "pistas", it) }.getOrNull()
-        val container = containerOf(item.type)
-        val plays = tracks != null && plays(tracks.video, tracks.audio, tracks.width, tracks.height, basic)
+        val container = containerOf(item.type).takeIf { !dlna || it == "video/mp4" }
+        val plays = tracks != null && plays(tracks.video, tracks.audio, tracks.width, tracks.height, basic) &&
+            (!dlna || playsWithDlna(tracks.video, tracks.audio))
         if (!convert && container != null && plays) return Triple(content(item, file), container, false)
         Tools.prepare(context)
         val input = local(job, file)
@@ -295,6 +298,10 @@ class CastPreparer(private val context: Context, private val folder: File) {
          * alguno pueda con más: el nombre no los distingue, y con un vídeo que no admiten se oye el sonido sin imagen.
          */
         fun isBasic(model: String) = model.trim().lowercase().let { it == "chromecast" || it.startsWith("google home hub") || it.startsWith("google nest hub") }
+
+        /** Lo que abren casi todas las teles con DLNA. Las que no puedan con HEVC lo dicen, y entonces se convierte. */
+        fun playsWithDlna(video: String?, audio: String?) =
+            video in setOf("video/avc", "video/hevc") && audio in setOf(null, "audio/mp4a-latm", "audio/mpeg")
 
         /** https://developers.google.com/cast/docs/media */
         fun plays(video: String?, audio: String?, width: Int, height: Int, basic: Boolean): Boolean {
