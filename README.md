@@ -57,7 +57,7 @@ La web se examina con `android/app/src/main/assets/photos.js`.
 
 ### En la tele
 
-- La pestaña «Tele» lleva una lista de reproducción, que se conserva al cerrar la app. Admite vídeos de un enlace, fotos de una web (se eligen en «Fotos») y fotos, GIF y vídeos del móvil. También se pueden añadir el vídeo abierto en «Vídeos» y el resultado de una conversión.
+- La pestaña «Tele» lleva una lista de reproducción, que se conserva al cerrar la app. Admite vídeos de un enlace, fotos de una web (se eligen en «Fotos») y fotos, GIF y vídeos del móvil. También se pueden añadir el vídeo que se haya traído en «Vídeos» y el resultado de una conversión.
 - Funciona con los Chromecast y con las teles y pantallas que llevan Google Cast, en el mismo wifi que el móvil. No funciona con las que solo tienen AirPlay, Miracast o DLNA.
 - La tele lee los archivos del móvil por la red de casa, sin pasar por internet: el móvil tiene que seguir encendido y en el wifi. Se puede cambiar de aplicación o apagar la pantalla; la notificación lleva los mandos.
 - Cada foto o GIF se ve el tiempo elegido. Lo último de la lista, si es una foto o un GIF, se queda en la tele hasta que se pare.
