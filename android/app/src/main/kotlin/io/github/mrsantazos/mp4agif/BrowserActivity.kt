@@ -3,9 +3,9 @@ package io.github.mrsantazos.mp4agif
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Message
@@ -63,12 +63,16 @@ class BrowserActivity : Activity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setPadding(padding, 0, padding, 0)
+            setTextColor(Color.LTGRAY)
         }
         val bar = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(address, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(Button(this@BrowserActivity).apply {
                 text = getString(R.string.close)
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                setBackgroundColor(Color.TRANSPARENT)
                 setOnClickListener { finish() }
             })
         }
@@ -77,8 +81,12 @@ class BrowserActivity : Activity() {
             setPadding(padding, padding / 2, padding, 0)
         }
         button = Button(this).apply {
-            backgroundTintList = ColorStateList.valueOf(getColor(R.color.red))
+            background = GradientDrawable().apply {
+                setColor(getColor(R.color.red))
+                cornerRadius = padding * 1.2f
+            }
             setTextColor(Color.WHITE)
+            textSize = 17f
             isAllCaps = false
             setOnClickListener { if (photos != null) finish() else useThisPage() }
         }
@@ -87,7 +95,9 @@ class BrowserActivity : Activity() {
             addView(bar)
             addView(web, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(hint)
-            addView(button, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(button, LinearLayout.LayoutParams(MATCH_PARENT, padding * 14 / 3).apply {
+                setMargins(padding, padding, padding, padding)
+            })
             keepClearOfBars()
         })
         showCount()
