@@ -102,7 +102,7 @@ video{width:100%;max-height:60vh;background:#000;display:block}
 .trim{display:grid;gap:14px;padding-top:12px}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .acts button{min-height:56px;padding:0 12px}
-.acts #orig{grid-column:1/-1;min-height:48px}
+.acts :is(#orig,#ocast){grid-column:1/-1;min-height:48px}
 #quick{flex-direction:column;gap:2px}
 #quick span{display:flex;align-items:center;gap:7px}
 #quick .ic{color:var(--red)}
@@ -194,6 +194,35 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
 .pdl{position:sticky;bottom:0;z-index:2;display:grid;gap:8px;margin:0 calc(-1*var(--g));padding:12px var(--g);background:var(--bg)}
 .pdl .go{min-height:56px;font-size:18px}
 
+/* tele */
+#ptele{max-width:760px}
+#ptele .source .two{grid-template-columns:1fr 1fr}
+#tdev,#tnow{display:grid;gap:10px;margin-top:20px;padding:14px;border-radius:12px;background:var(--card)}
+#tdevs{display:grid;gap:6px}
+#tdevs button{justify-content:flex-start;gap:12px;text-align:left;padding:8px 14px}
+#tdevs button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
+#tdevs button[aria-pressed=true]::after{content:"✓";margin-left:auto}
+#tdevs span{overflow-wrap:anywhere}
+#tdevs small{display:block;font-weight:400;font-size:14px;opacity:.75}
+#tnow b{font-size:18px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.keys button{padding:0;min-height:56px}
+.keys .ic{width:26px;height:26px}
+.tpos{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;font-size:15px;color:var(--mute);font-variant-numeric:tabular-nums}
+#thave{display:grid;gap:10px;margin-top:20px}
+#tlist{display:grid;gap:6px}
+#tlist .clip{grid-template-columns:56px minmax(0,1fr) auto;padding:6px}
+#tlist .th{grid-row:1/3;width:56px;height:56px;border-radius:6px;overflow:hidden;background:var(--key);display:grid;place-items:center;color:var(--mute)}
+#tlist .th img{width:100%;height:100%;object-fit:cover;display:block}
+#tlist .open{all:unset;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;align-self:end}
+#tlist .open:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#tlist .warn{font-size:14px;color:var(--bad)}
+#tlist .clip.on .warn{color:#a8231b}
+#tlist .clip small{align-self:start}
+#tlist .bt button{width:36px}
+#ptele .set{padding:0;border:0}
+#ptele .opt2{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600}
+
 /* pie */
 .inst,.foot{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;color:var(--mute);font-size:15px}
 .inst h2{font-size:24px;color:var(--ink);margin-bottom:4px}
@@ -218,6 +247,13 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.400 0l3-3A4.5 4.5 0 0 0 13 4.600l-1 1M14 10a4.5 4.5 0 0 0-6.400 0l-3 3A4.5 4.5 0 0 0 11 19.400l1-1"/></symbol>
   <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
   <symbol id="i-fast" viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z" fill="currentColor"/></symbol>
+  <symbol id="i-cast" viewBox="0 0 24 24"><path d="M3 8V6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5H14M3 12a7 7 0 0 1 7 7M3 16a3 3 0 0 1 3 3"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4" stroke-linecap="butt"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 6v12l9-6z" fill="currentColor"/><path d="M18 6v12"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 6v12l-9-6z" fill="currentColor"/><path d="M6 6v12"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><path d="M6.5 6.5h11v11h-11z" fill="currentColor"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><path d="M4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-11A1.5 1.5 0 0 1 4.5 5zM3 16l5-5 5 5 3-3 5 5"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
 </svg>
 <div class="page">
@@ -230,6 +266,7 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
   <div class="tabs hide" id="tabs" role="tablist">
     <button role="tab" id="tvideo" aria-controls="pvideo" aria-selected="true">Vídeos</button>
     <button role="tab" id="tphoto" aria-controls="pphoto" aria-selected="false">Fotos</button>
+    <button role="tab" id="ttele" aria-controls="ptele" aria-selected="false">Tele</button>
   </div>
 
   <div id="pphoto" class="hide" role="tabpanel" aria-labelledby="tphoto">
@@ -256,8 +293,56 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
       <div class="bar hide" id="fbar"><i></i></div>
       <p class="sum hide" id="fdmsg" role="status"></p>
       <button class="go" id="fdl">Descargar</button>
+      <button id="fcast"><svg class="ic"><use href="#i-cast"/></svg>Añadir a la lista de la tele</button>
       <button class="hide" id="fcancel">Cancelar la descarga</button>
     </div>
+  </section>
+  </div>
+
+  <div id="ptele" class="hide" role="tabpanel" aria-labelledby="ttele">
+  <section class="source">
+    <form id="tform" novalidate style="display:grid;gap:10px">
+      <div class="field"><input id="turl" type="url" inputmode="url" enterkeyhint="done" autocomplete="off" placeholder="Enlace de un vídeo o de una web con fotos" aria-label="Enlace de un vídeo o de una web con fotos" aria-describedby="tmsg"></div>
+      <div class="two">
+        <button type="button" id="tgo"><svg class="ic"><use href="#i-link"/></svg>Añadir el vídeo</button>
+        <button type="button" id="tfotos"><svg class="ic"><use href="#i-photo"/></svg>Elegir las fotos</button>
+      </div>
+    </form>
+    <button id="tpick"><svg class="ic"><use href="#i-open"/></svg>Fotos, GIF y vídeos del móvil</button>
+    <div class="bar hide" id="tbar"><i></i></div>
+    <div class="pick hide" id="tchoose">
+      <div class="opts" id="topts" role="radiogroup" aria-label="Vídeos encontrados"></div>
+      <select id="tres" aria-label="Resolución"></select>
+      <button class="go" id="tok" type="button">Añadir este vídeo</button>
+    </div>
+    <p class="sum" id="tmsg" role="status"></p>
+    <button class="hide" id="topen" type="button"><svg class="ic"><use href="#i-web"/></svg>Abrir la página</button>
+    <button class="hide" id="tcancel" type="button">Cancelar</button>
+  </section>
+  <section id="tnow" class="hide" aria-label="En la tele">
+    <p class="sum" id="tstate" role="status"></p>
+    <b id="ttitle"></b>
+    <div class="bar hide" id="tprep"><i></i></div>
+    <div class="tpos" id="tposw"><span id="tpos0"></span><input class="sl" type="range" id="tpos" min="0" max="1" step="any" value="0" aria-label="Momento del vídeo"><span id="tpos1"></span></div>
+    <div class="keys">
+      <button id="tprev" aria-label="Anterior"><svg class="ic"><use href="#i-prev"/></svg></button>
+      <button id="tpause" class="go" aria-label="Pausar"><svg class="ic"><use href="#i-pause"/></svg></button>
+      <button id="tnext" aria-label="Siguiente"><svg class="ic"><use href="#i-next"/></svg></button>
+      <button id="tstop" aria-label="Parar"><svg class="ic"><use href="#i-stop"/></svg></button>
+    </div>
+    <label class="tpos" id="tvolw"><span>Volumen</span><input class="sl" type="range" id="tvol" min="0" max="1" step="any" aria-label="Volumen de la tele"><span id="tvolt"></span></label>
+  </section>
+  <section id="tdev">
+    <div id="tdevs" role="group" aria-label="Teles"></div>
+    <p class="sum" id="tdmsg" role="status"></p>
+    <p class="warn" id="tfail" role="status"></p>
+    <button class="go" id="tplay" disabled><svg class="ic"><use href="#i-cast"/></svg><span id="tplayt"></span></button>
+  </section>
+  <section id="thave" class="hide">
+    <div class="pbar"><span id="tcount"></span><button class="txt" id="tclear">Vaciar lista</button></div>
+    <div id="tlist"></div>
+    <label class="opt2">Tiempo de cada foto o GIF<select id="tsecs"><option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="300">5 min</option></select></label>
+    <label class="chk">Repetir la lista<input type="checkbox" id="trep"></label>
   </section>
   </div>
 
@@ -298,6 +383,7 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
           <button id="fsb"><svg class="ic"><use href="#i-full"/></svg>Pantalla completa</button>
           <button class="go" id="quick"><span><svg class="ic"><use href="#i-fast"/></svg>Conversión rápida</span><small>GIF entero, 60 fps, 0,67×</small></button>
           <button class="hide" id="orig"><svg class="ic"><use href="#i-save"/></svg>Guardar original</button>
+          <button class="hide" id="ocast"><svg class="ic"><use href="#i-cast"/></svg>Añadir a la lista de la tele</button>
         </div>
         <p class="sum hide" id="omsg" role="status"></p>
         <button class="hide" id="osee">Ver en la galería</button>
@@ -362,6 +448,7 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
       <div class="bar hide" id="dlbar"><i></i></div>
       <p class="sum hide" id="dlmsg" role="status"></p>
       <button class="hide" id="dlsee">Ver en la galería</button>
+      <button class="hide" id="rcast"><svg class="ic"><use href="#i-cast"/></svg><span>Añadir a la lista de la tele</span></button>
       <div class="two"><button id="fsr">Pantalla completa</button><button id="again">Cambiar ajustes</button></div>
       <button id="next">Convertir otro vídeo con estos ajustes</button>
     </div>
@@ -656,7 +743,7 @@ function select(i){
   $('omsg').classList.add('hide');seeSaved($('osee'));v.src=clips[i].url;v.dataset.name=clips[i].name;renderClips();
 }
 function renderClips(){
-  $('chain').classList.toggle('hide',!clips.length);$('ladd').disabled=!!link;$('orig').classList.toggle('hide',!(clips[active]&&clips[active].file.fromLink));
+  $('chain').classList.toggle('hide',!clips.length);$('ladd').disabled=!!link;for(const b of['orig','ocast'])$(b).classList.toggle('hide',!(clips[active]&&clips[active].file.fromLink)||b==='ocast'&&!native);
   const L=$('clist');L.classList.toggle('hide',clips.length<2);if(clips.length<2){L.innerHTML='';return}
   L.innerHTML='<p class="sum" style="margin:0">Se unirán en este orden. Toca uno para recortarlo.</p>'+clips.map((c,i)=>`<div class="clip${i===active?' on':''}" data-i="${i}"><b>${i+1}</b><span class="nm"></span><small class="rg"></small><span class="bt"><button data-a="up" aria-label="Subir"${i?'':' disabled'}>↑</button><button data-a="down" aria-label="Bajar"${i<clips.length-1?'':' disabled'}>↓</button><button data-a="del" aria-label="Quitar">✕</button></span></div>`).join('');
   L.querySelectorAll('.clip').forEach((el,i)=>{el.querySelector('.nm').textContent=clips[i].name});rangeText();
@@ -722,8 +809,11 @@ const LHELP='https://github.com/mr-santazos/mp4-a-gif#app-de-android';
 let link=null; // AbortController del enlace que se está trayendo
 let openLink=null; // el del vídeo abierto: sigue escrito mientras se trabaja con él
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-const lsay=(t,bad)=>{const m=$('lmsg');m.textContent=t;m.className=bad?'warn':'sum'};
-const lprog=p=>{$('lbar').classList.toggle('hide',p===null);$('lbar').firstElementChild.style.width=(p||0)*100+'%'};
+const sayIn=id=>(t,bad)=>{const m=$(id);m.textContent=t;m.className=bad?'warn':'sum'};
+const progIn=id=>p=>{$(id).classList.toggle('hide',p===null);$(id).firstElementChild.style.width=(p||0)*100+'%'};
+const lsay=sayIn('lmsg'),lprog=progIn('lbar');
+// Dónde se enseña la extracción de un enlace: en «Vídeos» o en «Tele»
+const LUI={say:lsay,prog:lprog,box:'lpick',opts:'lopts',res:'lres',ok:'lok'};
 class LinkError extends Error{}
 async function findServer(signal){
   const base=SERVER||new URL('.',location.href).href.replace(/\/$/,'');
@@ -759,15 +849,15 @@ function serverSource(base,signal){
 }
 const clock=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60,p=x=>String(x).padStart(2,'0');return(h?h+':'+p(m):m)+':'+p(s%60)};
 // Deja elegir entre los vídeos encontrados y sus resoluciones. Si no hay nada que elegir, sigue sin preguntar
-function chooseVideo(videos,signal){
+function chooseVideo(videos,signal,ui){
   if(videos.length===1&&videos[0].heights.length<2)return Promise.resolve({item:0,height:0});
-  const L=$('lopts'),R=$('lres');L.textContent='';
+  const L=$(ui.opts),R=$(ui.res);L.textContent='';
   const setRes=v=>{
     R.textContent='';for(const h of v.heights)R.add(new Option(h+'p'+({2160:' (4K)',1440:' (2K)',1080:' (Full HD)',720:' (HD)'}[h]||''),h));
     const def=v.heights.find(h=>h<=1080)||v.heights[v.heights.length-1];if(def)R.value=def;R.classList.toggle('hide',v.heights.length<2)};
   videos.forEach((v,i)=>{
     const o=document.createElement('label');o.className='opt';
-    const r=document.createElement('input');r.type='radio';r.name='lopt';r.value=i;r.checked=!i;r.onchange=()=>setRes(v);
+    const r=document.createElement('input');r.type='radio';r.name=ui.opts;r.value=i;r.checked=!i;r.onchange=()=>setRes(v);
     const th=document.createElement('span');th.className='th';
     const tx=document.createElement('span');tx.className='tx';const b=document.createElement('b'),sm=document.createElement('small');b.textContent=v.title;tx.append(b,sm);
     let d=v.duration,size='';const info=()=>{const name=v.preview?decodeURI(v.preview.split(/[?#]/)[0].split('/').pop()):'';sm.textContent=[d?clock(d):'',size||(v.heights.length?'hasta '+v.heights[0]+'p':''),name].filter(Boolean).join(' · ')};
@@ -775,23 +865,24 @@ function chooseVideo(videos,signal){
     if(v.thumbnail){const im=document.createElement('img');im.alt='';im.referrerPolicy='no-referrer';im.onerror=()=>{im.remove();frame()};im.src=v.thumbnail;th.append(im)}else frame();
     try{info()}catch(e){sm.textContent=''}
     o.append(r,th,tx);L.append(o)});
-  setRes(videos[0]);$('lpick').classList.remove('hide');lprog(null);
-  lsay(videos.length>1?`Hay ${videos.length} vídeos en esta página. Elige cuál quieres.`:'Elige la resolución.');
-  $('lpick').scrollIntoView({block:'nearest'});
+  setRes(videos[0]);$(ui.box).classList.remove('hide');ui.prog(null);
+  ui.say(videos.length>1?`Hay ${videos.length} vídeos en esta página. Elige cuál quieres.`:'Elige la resolución.');
+  $(ui.box).scrollIntoView({block:'nearest'});
   return new Promise((res,rej)=>{
     signal.addEventListener('abort',()=>rej(signal.reason),{once:true});
-    $('lok').onclick=()=>{const item=+L.querySelector(':checked').value;res({item,height:videos[item].heights.length?+R.value:0})};
-  }).finally(()=>{$('lpick').classList.add('hide');L.textContent=''});
+    $(ui.ok).onclick=()=>{const item=+L.querySelector(':checked').value;res({item,height:videos[item].heights.length?+R.value:0})};
+  }).finally(()=>{$(ui.box).classList.add('hide');L.textContent=''});
 }
-async function extractLink(src,url,signal,page){
+async function extractLink(src,url,signal,page,ui=LUI,take){
   const id=await src.create(url,page);let kept=false;
   try{
     for(;;){
       signal.throwIfAborted();
       const j=await src.state(id);
       if(j.status==='error')throw new LinkError(j.error);
-      if(j.status==='choose'){const c=await chooseVideo(j.videos,signal);lsay('Preparando la descarga…');await src.pick(id,c.item,c.height);continue}
+      if(j.status==='choose'){const c=await chooseVideo(j.videos,signal,ui);ui.say('Preparando la descarga…');await src.pick(id,c.item,c.height);continue}
       if(j.status==='ready'){
+        if(take)return take(id,j.title);
         const r=await src.file(id,signal);if(!r.ok)throw new LinkError('El vídeo ya no está disponible. Vuelve a intentarlo.');
         const name=([...j.title.replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').trim()].slice(0,80).join('')||'video')+'.'+j.ext;
         // en la app ya está en el móvil: como Blob, el WebView lo guarda en disco si es grande
@@ -799,8 +890,8 @@ async function extractLink(src,url,signal,page){
         if(src.keep){f.original=src.keep(id);f.source=id;kept=true}
         return f;
       }
-      lprog(j.progress);
-      lsay(j.kind==='update'?'Actualizando el extractor para reintentarlo…':!j.kind?'Buscando el vídeo en la página…':j.progress===1?'Preparando el vídeo…':`Extrayendo el ${j.kind==='audio'?'audio':'vídeo'}…`+(j.progress===null?'':` ${Math.round(j.progress*100)} %`));
+      ui.prog(j.progress);
+      ui.say(j.kind==='update'?'Actualizando el extractor para reintentarlo…':!j.kind?'Buscando el vídeo en la página…':j.progress===1?'Preparando el vídeo…':`Extrayendo el ${j.kind==='audio'?'audio':'vídeo'}…`+(j.progress===null?'':` ${Math.round(j.progress*100)} %`));
       await pause(700);
     }
   }finally{if(!kept)src.drop(id)}
@@ -854,7 +945,7 @@ $('lurl').addEventListener('click',()=>{if(linkFocus)$('lurl').select();linkFocu
 // Navegador de la app de Android: para iniciar sesión, o para que la página cargue el vídeo
 $('lopen').classList.toggle('hide',!native);
 $('lopen').onclick=()=>{if(link)return;const url=readLink();if(url)native.browse(url)};
-window.takeBrowsedPage=()=>{const p=native&&native.takeBrowsedPage();if(!p)return;$('lurl').value=JSON.parse(p).url;addLink(true,p)};
+window.takeBrowsedPage=()=>{const p=native&&native.takeBrowsedPage();if(!p)return;if(teleOpen()){$('turl').value=JSON.parse(p).url;teleLink(p);return}$('lurl').value=JSON.parse(p).url;addLink(true,p)};
 $('uses').onclick=()=>{native.clearSessions();$('uses').textContent='Sesiones cerradas'};
 $('lcancel').onclick=()=>link&&link.abort();
 $('orig').onclick=async()=>{const c=clips[active];if(!c)return;
@@ -867,8 +958,11 @@ $('orig').onclick=async()=>{const c=clips[active];if(!c)return;
 // ---- Fotos: todas las de una web, solo en la app de Android ----
 // La lista la lleva la app (Photos.kt), que las va recopilando; aquí se enseña y se elige
 const photosOpen=()=>!$('pphoto').classList.contains('hide');
-const showTab=photo=>{$('pphoto').classList.toggle('hide',!photo);$('pvideo').classList.toggle('hide',photo);$('tphoto').setAttribute('aria-selected',photo);$('tvideo').setAttribute('aria-selected',!photo);
-  if(photo){$('outv').pause();v.pause()}};
+const teleOpen=()=>!$('ptele').classList.contains('hide');
+const showTab=tab=>{
+  for(const t of['video','photo','tele']){$('p'+t).classList.toggle('hide',t!==tab);$('t'+t).setAttribute('aria-selected',t===tab)}
+  if(tab!=='video'){$('outv').pause();v.pause()}
+  if(native){native.castSearch(tab==='tele');if(tab==='tele')followTele()}};
 const fsay=(t,bad)=>{$('fmsg').textContent=t;$('fmsg').className=bad?'warn':'sum'};
 const FHINT='Salen todas las imágenes de la página para que elijas. Si hay que iniciar sesión o ir abriendo álbumes, usa «Abrir la página». Descarga solo fotos tuyas o que tengas permiso para usar.';
 let photos=[],pstate=null,prev=-1,following=false;
@@ -898,7 +992,7 @@ function photoTotals(){
   const sites=[...new Set((n?chosenPhotos():photos).map(p=>p.site))];$('fdir').placeholder=sites.length===1?sites[0]:'';$('fdir').disabled=run;
   $('fdirt').textContent=sites.length>1?'Si lo dejas vacío, se crea una carpeta por cada web.':'Si lo dejas vacío, se usa el nombre de la web.';
   $('fdl').textContent=run?`Descargando ${Math.min(d.done+1,d.total)} de ${d.total}…`:n?'Descargar '+nPhotos(n):'Marca alguna foto';
-  $('fdl').disabled=run||!n||busyNow;$('fclear').disabled=run||busyNow;$('fcancel').classList.toggle('hide',!run);$('fbar').classList.toggle('hide',!run);
+  $('fdl').disabled=run||!n||busyNow;$('fcast').disabled=!n||busyNow;$('fclear').disabled=run||busyNow;$('fcancel').classList.toggle('hide',!run);$('fbar').classList.toggle('hide',!run);
   if(run)$('fbar').firstElementChild.style.width=d.done/d.total*100+'%';
 }
 // Sigue la búsqueda, la medida de las fotos y la descarga hasta que no quede nada en marcha
@@ -941,7 +1035,7 @@ function searchPhotos(){
   const u=photoLink();if(!u)return;$('furl').blur();forgetPhotos();fsay('Abriendo la página…');native.photosSearch(u);followPhotos()}
 if(native){
   $('tabs').classList.remove('hide');fsay(FHINT);
-  $('tphoto').onclick=()=>showTab(true);$('tvideo').onclick=()=>showTab(false);
+  $('tphoto').onclick=()=>showTab('photo');$('tvideo').onclick=()=>showTab('video');$('ttele').onclick=()=>showTab('tele');
   $('fform').onsubmit=e=>{e.preventDefault();searchPhotos()};
   $('fopen').onclick=()=>{const u=photoLink();if(u)native.photosBrowse(u)};
   $('fstop').onclick=()=>native.photosStop();
@@ -951,13 +1045,124 @@ if(native){
   $('fsmall').onchange=renderPhotos;
   $('fdl').onclick=()=>{$('fdmsg').classList.add('hide');native.photosDownload(JSON.stringify(chosenPhotos().map(p=>p.id)),$('fdir').value);followPhotos()};
   $('fcancel').onclick=()=>native.photosCancel();
+  $('fcast').onclick=()=>{const n=native.photosCast(JSON.stringify(chosenPhotos().map(p=>p.id)));showTab('tele');tsay(n?`${n===1?'1 foto añadida':n+' fotos añadidas'} a la lista.`:TFULL,!n);glide($('thave'),'start')};
   followPhotos(); // si la app ha tenido que recargar la página, la lista sigue ahí
 }
+
+// ---- Tele: una lista que se ve en un Chromecast, solo en la app de Android ----
+// La lista y la reproducción las lleva la app (Cast.kt), y siguen aunque se cierre esta pantalla
+const tsay=sayIn('tmsg'),TUI={say:tsay,prog:progIn('tbar'),box:'tchoose',opts:'topts',res:'tres',ok:'tok'};
+const THINT='Haz una lista con lo que quieras y mándala a un Chromecast o a una tele con Google Cast. El móvil y la tele tienen que estar en el mismo wifi.';
+const TFULL='La lista está llena: caben 300 cosas.';
+let tlink=null,tele=null,titems=[],trev=-1,tfollow=false,tdev='',tsince=0,tdrag=false,tvolAt=0;
+const things=n=>n===1?'1 elemento':n+' elementos';
+async function teleLink(page){
+  if(tlink)return;const url=readLink($('turl'),tsay);if(!url)return;$('turl').blur();
+  tlink=new AbortController();const{signal}=tlink;
+  for(const b of['tgo','tfotos'])$(b).disabled=true;
+  $('topen').classList.add('hide');$('tcancel').classList.remove('hide');tsay('Buscando el vídeo en la página…');
+  try{
+    const added=await extractLink(nativeSource,url,signal,page,TUI,(id,title)=>native.castAdd(id,title||'Vídeo'));
+    if(added){tsay('Vídeo añadido a la lista.');$('turl').value=''}else tsay(titems.length>=300?TFULL:'No se ha podido añadir. Comprueba que queda espacio en el móvil.',true);
+  }catch(e){
+    if(signal.aborted)tsay('Cancelado.');
+    else{tsay((e instanceof LinkError?e.message:'No se ha podido traer el vídeo. Vuelve a intentarlo.')+(page?'':' Prueba con «Abrir la página»: inicia sesión si te lo pide y pulsa «play» en el vídeo.'),true);$('topen').classList.toggle('hide',!!page);if(!(e instanceof LinkError))console.error(e)}
+  }finally{tlink=null;TUI.prog(null);for(const b of['tgo','tfotos'])$(b).disabled=false;$('tcancel').classList.add('hide')}
+}
+const teleOn=()=>!!tele&&tele.phase!=='off';
+function renderTeleList(){
+  $('thave').classList.toggle('hide',!titems.length);$('tcount').textContent=things(titems.length);
+  const L=$('tlist'),old=new Map([...L.children].map(e=>[e.dataset.id,e])),on=teleOn()?tele.item:null;
+  titems.forEach((t,i)=>{
+    let e=old.get(t.id);old.delete(t.id);
+    if(!e){
+      e=document.createElement('div');e.className='clip';e.dataset.id=t.id;
+      e.innerHTML='<span class="th"></span><button class="open"></button><small></small><span class="bt"><button data-a="up" aria-label="Subir">↑</button><button data-a="down" aria-label="Bajar">↓</button><button data-a="del" aria-label="Quitar">✕</button></span>'}
+    const[th,open,sm]=e.children;
+    open.textContent=t.title;sm.className=t.error?'warn':'';
+    sm.textContent=t.error||(t.pending?'Descargando…':{video:'Vídeo',image:'Foto',gif:'GIF'}[t.kind]);
+    if(!t.pending&&!t.error&&!th.firstChild){const im=document.createElement('img');im.alt='';im.loading='lazy';im.onerror=()=>im.remove();im.src='/cast/'+t.id;th.append(im)}
+    e.classList.toggle('on',t.id===on);if(t.id===on)e.setAttribute('aria-current','true');else e.removeAttribute('aria-current');
+    e.querySelector('[data-a=up]').disabled=!i;e.querySelector('[data-a=down]').disabled=i===titems.length-1;
+    if(L.children[i]!==e)L.insertBefore(e,L.children[i]||null)});
+  old.forEach(e=>e.remove());
+}
+const paintSl=e=>e.style.setProperty('--p',(e.max>0?e.value/e.max*100:0)+'%');
+function renderTele(){
+  const s=tele,on=teleOn(),D=$('tdevs');
+  if(s.last&&!tdev)tdev=s.last.id;
+  // la última tele se enseña aunque aún no haya contestado
+  const list=s.devices.length||!s.last?s.devices:[s.last];
+  if(!list.some(d=>d.id===tdev))tdev=list.length?list[0].id:'';
+  const key=JSON.stringify([list,tdev]);
+  if(D.dataset.key!==key){D.dataset.key=key;D.textContent='';
+    for(const d of list){const b=document.createElement('button'),t=document.createElement('span'),m=document.createElement('small');b.setAttribute('aria-pressed',d.id===tdev);
+      b.innerHTML='<svg class="ic"><use href="#i-cast"/></svg>';t.textContent=d.name;m.textContent=d.model;t.append(m);b.append(t);b.onclick=()=>{tdev=d.id;renderTele()};D.append(b)}}
+  const device=list.find(d=>d.id===tdev),here=on&&s.device&&s.device.id===tdev;
+  $('tdmsg').textContent=s.devices.length?'':Date.now()-tsince<9000?'Buscando teles en tu wifi…':'No aparece ninguna tele. Comprueba que está encendida, que tiene Chromecast o Google Cast y que está en el mismo wifi que el móvil, sin VPN ni red de invitados.';
+  $('tfail').textContent=on?'':s.message||'';
+  $('tplay').classList.toggle('hide',!!here);$('tplay').disabled=!titems.length||!device;
+  $('tplayt').textContent=!titems.length?'Añade algo a la lista':device?'Reproducir en '+device.name:'Elige una tele';
+  $('tdev').classList.toggle('hide',!!here&&s.devices.length<2);
+  $('tnow').classList.toggle('hide',!on);
+  if(document.activeElement!==$('tsecs')){
+    if(![...$('tsecs').options].some(o=>+o.value===s.seconds))$('tsecs').add(new Option(s.seconds+' s',s.seconds));
+    $('tsecs').value=s.seconds}
+  $('trep').checked=s.repeat;
+  if(!on)return;
+  const it=titems.find(t=>t.id===s.item),video=!!it&&it.kind==='video',prep=s.preparing&&s.preparing.id===s.item?s.preparing.progress:null,p=s.phase;
+  $('tstate').textContent=p==='connecting'?`Conectando con ${s.device.name}…`:p==='preparing'?(prep===null?'Preparándolo para la tele…':`Convirtiendo el vídeo para que la tele lo admita… ${Math.round(prep*100)} %`)
+    :p==='loading'||p==='buffering'?'Cargando en la tele…':`${p==='paused'?'En pausa':'En '+s.device.name} · ${s.index+1} de ${s.total}`;
+  $('ttitle').textContent=it?it.title:'';progIn('tprep')(p==='preparing'?prep:null);
+  const seek=video&&s.duration>0&&/playing|paused|buffering/.test(p);$('tposw').classList.toggle('hide',!seek);
+  if(seek&&!tdrag){$('tpos').max=s.duration;$('tpos').value=s.time;$('tpos0').textContent=clock(s.time);$('tpos1').textContent=clock(s.duration);paintSl($('tpos'))}
+  const paused=p==='paused',P=$('tpause');P.disabled=!/playing|paused|buffering/.test(p);P.setAttribute('aria-label',paused?'Seguir':'Pausar');P.querySelector('use').setAttribute('href',paused?'#i-play':'#i-pause');
+  $('tprev').disabled=!s.repeat&&s.index<=0;$('tnext').disabled=!s.repeat&&s.index>=s.total-1;
+  $('tvolw').classList.toggle('hide',s.volume===null);
+  if(s.volume!==null&&Date.now()-tvolAt>2000){$('tvol').value=s.volume;$('tvolt').textContent=Math.round(s.volume*100)+' %';paintSl($('tvol'))}
+}
+function refreshTele(){
+  const was=tele&&tele.item+tele.phase;tele=JSON.parse(native.castState());
+  if(tele.revision!==trev){trev=tele.revision;titems=JSON.parse(native.castList());renderTeleList()}
+  else if(was!==tele.item+tele.phase)renderTeleList();
+  renderTele();
+}
+async function followTele(){
+  if(tfollow)return;tfollow=true;tsince=Date.now();
+  try{while(teleOpen()&&!document.hidden){refreshTele();await pause(500)}}finally{tfollow=false}
+}
+if(native){
+  tsay(THINT);
+  $('tform').onsubmit=e=>{e.preventDefault();$('turl').blur()};
+  $('tgo').onclick=()=>teleLink();$('tcancel').onclick=()=>tlink&&tlink.abort();
+  $('topen').onclick=()=>{const u=readLink($('turl'),tsay);if(u)native.browse(u)};
+  $('tfotos').onclick=()=>{const u=readLink($('turl'),tsay);if(!u)return;$('turl').value='';$('furl').value=u;showTab('photo');searchPhotos()};
+  $('tpick').onclick=()=>native.castPick();
+  $('tlist').onclick=e=>{const row=e.target.closest('.clip');if(!row)return;const id=row.dataset.id,b=e.target.closest('[data-a]'),a=b&&b.dataset.a;
+    if(a==='del')native.castRemove(id);else if(a)native.castMove(id,a==='up'?-1:1);
+    else if(e.target.closest('.bt'))return;
+    else if(teleOn()&&tele.device)native.castPlay(tele.device.id,id);else if(tdev)native.castPlay(tdev,id);else tsay('Primero elige una tele.',true);
+    refreshTele()};
+  $('tclear').onclick=()=>{native.castClear();refreshTele();tsay(THINT)};
+  $('tplay').onclick=()=>{if(native.castPlay(tdev,'')){refreshTele();glide($('tnow'),'start')}else tsay('Esa tele ya no está en la red.',true)};
+  $('tpause').onclick=()=>{native.castControl(tele.phase==='paused'?'resume':'pause');refreshTele()};
+  $('tprev').onclick=()=>{native.castControl('previous');refreshTele()};$('tnext').onclick=()=>{native.castControl('next');refreshTele()};
+  $('tstop').onclick=()=>{native.castControl('stop');refreshTele()};
+  $('tsecs').onchange=$('trep').onchange=()=>native.castOptions(+$('tsecs').value,$('trep').checked);
+  $('tpos').oninput=()=>{tdrag=true;$('tpos0').textContent=clock(+$('tpos').value);paintSl($('tpos'))};
+  $('tpos').onchange=()=>{native.castSeek(+$('tpos').value);tdrag=false};
+  let sent=0;const vol=()=>{sent=Date.now();native.castVolume(+$('tvol').value)};
+  $('tvol').oninput=()=>{tvolAt=Date.now();$('tvolt').textContent=Math.round($('tvol').value*100)+' %';paintSl($('tvol'));if(tvolAt-sent>200)vol()};
+  $('tvol').onchange=()=>{tvolAt=Date.now();vol()};
+  $('ocast').onclick=()=>{const c=clips[active];if(!c)return;const ok=native.castAdd(c.file.source,c.name),m=$('omsg');m.className=ok?'sum':'warn';m.textContent=ok?'Añadido a la lista de la pestaña «Tele».':'No se ha podido añadir a la lista.'};
+  $('rcast').onclick=()=>{if(!result)return;const ok=native.castAdd(result.id,outName()),m=$('dlmsg');m.className=ok?'sum':'warn';m.textContent=ok?'Añadido a la lista de la pestaña «Tele».':'No se ha podido añadir a la lista.'};
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&teleOpen()){native.castSearch(true);followTele()}});
+}
 // Botón Atrás del móvil. Devuelve true si ha hecho algo
-window.goBack=()=>{const b=document.querySelector('.fsw.fs .fsx');if(b)b.click();else if(photosOpen())showTab(false);else return false;return true};
+window.goBack=()=>{const b=document.querySelector('.fsw.fs .fsx');if(b)b.click();else if(photosOpen()||teleOpen())showTab('video');else return false;return true};
 
 // Enlace compartido desde otra app (Android); también lo llama MainActivity si la app ya estaba abierta
-window.takeSharedLink=()=>{const u=native&&native.takeSharedLink();if(!u)return;if(photosOpen()){$('furl').value=u;searchPhotos();return}if(link){lsay('Espera a que termine el vídeo en curso y vuelve a compartir el enlace.',true);return}$('lurl').value=u;addLink(true)};
+window.takeSharedLink=()=>{const u=native&&native.takeSharedLink();if(!u)return;if(teleOpen()){$('turl').value=u;tsay('Elige si quieres añadir el vídeo o las fotos de ese enlace.');return}if(photosOpen()){$('furl').value=u;searchPhotos();return}if(link){lsay('Espera a que termine el vídeo en curso y vuelve a compartir el enlace.',true);return}$('lurl').value=u;addLink(true)};
 
 // ---- Tamaño de salida, giro y dibujo de cada fotograma ----
 const rot=()=>+$('rotc').dataset.r||0;
@@ -1142,7 +1347,7 @@ function showResult(r,preview,info){
   $('rtitle').textContent={gif:'Tu GIF está listo',png:'Tu PNG animado está listo',mp4:'Tu vídeo MP4 está listo'}[fm];
   dlLabel();$('dl').disabled=false;$('dl').className='go';$('dlbar').classList.add('hide');
   $('rprev').classList.add('hide');showPreview(preview,fm==='mp4');
-  $('rsize').textContent=kb(r.size);$('rinfo').textContent=info;$('dlmsg').classList.add('hide');seeSaved($('dlsee'));
+  $('rsize').textContent=kb(r.size);$('rinfo').textContent=info;$('dlmsg').classList.add('hide');seeSaved($('dlsee'));$('rcast').classList.toggle('hide',!(native&&r.id));
   $('res').style.display='grid';glide($('res'),'start');
 }
 // copy: es una copia en vídeo de un GIF o PNG animado
