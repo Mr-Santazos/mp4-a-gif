@@ -5,8 +5,6 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -32,7 +30,6 @@ import java.util.concurrent.atomic.AtomicReference
 /** La app web (index.html) dentro de un WebView, con lo que un navegador no puede hacer: extraer vídeos, convertirlos sin límite de memoria y guardar en la galería. */
 class MainActivity : Activity() {
     private lateinit var web: WebView
-    private lateinit var root: FrameLayout
     private lateinit var extractor: Extractor
     private lateinit var converter: Converter
     private lateinit var gallery: Gallery
@@ -60,8 +57,7 @@ class MainActivity : Activity() {
         web.webViewClient = Client()
         web.webChromeClient = Chrome()
 
-        root = FrameLayout(this)
-        root.background = bars(getColor(R.color.red))
+        val root = FrameLayout(this)
         root.addView(web)
         root.keepClearOfBars()
         Photos.init(this)
@@ -262,14 +258,7 @@ class MainActivity : Activity() {
 
     private fun showSaved() = runOnUiThread { Toast.makeText(applicationContext, R.string.saved, Toast.LENGTH_LONG).show() }
 
-    /** Lo que se ve detrás de las barras del sistema: arriba, el color de la cabecera; abajo, el de la página. */
-    private fun bars(top: Int) = GradientDrawable().apply {
-        val bottom = getColor(R.color.black)
-        setColors(intArrayOf(top, top, bottom, bottom), floatArrayOf(0f, 0.5f, 0.5f, 1f))
-    }
-
     private fun showFullScreen(on: Boolean) {
-        root.background = bars(if (on) Color.BLACK else getColor(R.color.red))
         if (Build.VERSION.SDK_INT < 30) return
         val controller = window.insetsController ?: return
         controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
