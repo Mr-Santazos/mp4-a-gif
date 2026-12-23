@@ -47,6 +47,7 @@ class MainActivity : Activity() {
         gallery = Gallery(contentResolver)
         updater = Updater(this)
         web = WebView(this)
+        web.setBackgroundColor(getColor(R.color.black)) // sin destello blanco al abrir
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.mediaPlaybackRequiresUserGesture = false

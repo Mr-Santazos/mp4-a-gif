@@ -5,9 +5,10 @@ Aplicación web para recortar vídeos (MP4, MOV, WebM), hacer zoom en una zona y
 ## Funciones
 
 - Traer un vídeo pegando el enlace de su página, para convertirlo o guardar el original (con la [app de Android](#app-de-android) o con el servidor, ver [Vídeos desde un enlace en el navegador](#vídeos-desde-un-enlace-en-el-navegador)).
-- Recorte del tramo de vídeo (inicio y fin) con deslizadores o escribiendo los segundos.
+- Recorte del tramo de vídeo sobre una tira con sus fotogramas, o escribiendo los segundos de inicio y fin.
+- Conversión rápida: con un toque, el vídeo entero a GIF, a 60 fps y 0,67×, con tramado y en bucle. Respeta el zoom, el giro y el ancho elegidos.
 - Resolución original por defecto, o anchos de 1280, 800, 640 y 480 px.
-- Fotogramas por segundo de 1 a 50 (30 por defecto).
+- Fotogramas por segundo de 1 a 60 (30 por defecto).
 - Velocidad de 0,1× a 10×, con accesos rápidos a 0,5×, 0,67×, 1×, 1,5× y 2×.
 - Zoom: convertir solo una zona del vídeo, manteniendo la proporción para que el resultado salga al tamaño original.
 - Giro de 90°, 180° y 270°, con vista previa del resultado.
@@ -35,8 +36,8 @@ La carpeta `android/` contiene una app con la misma página dentro, que además 
 - Si el vídeo tiene varias resoluciones, o la página varios vídeos, se elige cuál traer. Lo mismo ocurre al usar el servidor.
 - «Abrir la página» muestra la web dentro de la app. Sirve para los vídeos que solo se cargan al pulsar «play» (la app detecta el archivo que pide el reproductor) y para las webs que exigen iniciar sesión, como Instagram o X.
 - La pestaña «Fotos» descarga de una vez las fotos de una web: ver [Fotos de una web](#fotos-de-una-web).
-- Las sesiones iniciadas ahí se quedan en el móvil y se usan también con los enlaces pegados. Se borran con «Cerrar esas sesiones», al final de la página.
-- «Buscar actualizaciones», al final de la página, instala la última versión publicada en [Releases](https://github.com/mr-santazos/mp4-a-gif/releases) sin desinstalar nada.
+- Las sesiones iniciadas ahí se quedan en el móvil y se usan también con los enlaces pegados. Se borran con «Cerrar las sesiones de webs», al final de la página.
+- Al abrirse busca si hay una versión nueva en [Releases](https://github.com/mr-santazos/mp4-a-gif/releases). Solo si la hay, aparece arriba a la derecha el botón «Actualizar», que la instala sin desinstalar nada.
 - Convierte con el ffmpeg incluido, con los archivos en disco: el tamaño no depende de la memoria del navegador, sino del espacio libre. El vídeo elegido se copia mientras se convierte.
 - La conversión sigue al cambiar de aplicación o apagar la pantalla, con el avance en una notificación.
 - Los GIF y PNG animados se convierten en trozos, con un ffmpeg por núcleo del móvil (según la memoria libre), y luego se unen. Android reserva los núcleos más rápidos a la app que está a la vista, así que en segundo plano siempre va algo más lento.
@@ -81,7 +82,7 @@ pip install -U -r server/requirements.txt
 python server/server.py
 ```
 
-Abre http://localhost:8000, pega el enlace y pulsa «Traer vídeo».
+Abre http://localhost:8000, pega el enlace y pulsa «Traer».
 
 ### En internet (para usarlo también desde el móvil)
 
