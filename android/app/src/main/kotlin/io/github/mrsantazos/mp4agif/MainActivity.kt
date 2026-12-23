@@ -5,10 +5,14 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -28,6 +32,7 @@ import java.util.concurrent.atomic.AtomicReference
 /** La app web (index.html) dentro de un WebView, con lo que un navegador no puede hacer: extraer vídeos, convertirlos sin límite de memoria y guardar en la galería. */
 class MainActivity : Activity() {
     private lateinit var web: WebView
+    private lateinit var root: FrameLayout
     private lateinit var extractor: Extractor
     private lateinit var converter: Converter
     private lateinit var gallery: Gallery
@@ -55,7 +60,8 @@ class MainActivity : Activity() {
         web.webViewClient = Client()
         web.webChromeClient = Chrome()
 
-        val root = FrameLayout(this)
+        root = FrameLayout(this)
+        root.background = bars(getColor(R.color.red))
         root.addView(web)
         root.keepClearOfBars()
         Photos.init(this)
@@ -239,6 +245,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun previewStart(id: String) = converter.startPreview(id)
         @JavascriptInterface fun previewState(id: String) = converter.previewState(id)
         @JavascriptInterface fun convertCancel(id: String) = converter.cancel(id)
+        @JavascriptInterface fun fullScreen(on: Boolean) = runOnUiThread { showFullScreen(on) }
         @JavascriptInterface fun version() = updater.current
         @JavascriptInterface fun updateState() = updater.state
         @JavascriptInterface fun updateInstall() = updater.install()
@@ -254,6 +261,20 @@ class MainActivity : Activity() {
     }
 
     private fun showSaved() = runOnUiThread { Toast.makeText(applicationContext, R.string.saved, Toast.LENGTH_LONG).show() }
+
+    /** Lo que se ve detrás de las barras del sistema: arriba, el color de la cabecera; abajo, el de la página. */
+    private fun bars(top: Int) = GradientDrawable().apply {
+        val bottom = getColor(R.color.black)
+        setColors(intArrayOf(top, top, bottom, bottom), floatArrayOf(0f, 0.5f, 0.5f, 1f))
+    }
+
+    private fun showFullScreen(on: Boolean) {
+        root.background = bars(if (on) Color.BLACK else getColor(R.color.red))
+        if (Build.VERSION.SDK_INT < 30) return
+        val controller = window.insetsController ?: return
+        controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (on) controller.hide(WindowInsets.Type.systemBars()) else controller.show(WindowInsets.Type.systemBars())
+    }
 
     /** Para enseñar el avance al cambiar de aplicación. Sin ese permiso, la conversión sigue igual. */
     private fun askForNotifications() {
