@@ -85,7 +85,7 @@ class BrowserActivity : Activity() {
                 setColor(getColor(R.color.red))
                 cornerRadius = padding * 1.2f
             }
-            setTextColor(Color.WHITE)
+            setTextColor(getColor(R.color.black))
             textSize = 17f
             isAllCaps = false
             setOnClickListener { if (photos != null) finish() else useThisPage() }
