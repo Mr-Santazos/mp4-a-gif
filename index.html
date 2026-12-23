@@ -221,6 +221,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,#drop:focus-visibl
         <div class="trow"><label for="te">Fin</label><input type="range" id="te" min="0" step="0.05" value="0"><span class="nv"><input id="teo" inputmode="decimal" enterkeyhint="done" aria-label="Fin en segundos" value="0"> s</span></div>
         <div class="meta" style="align-items:center;justify-content:space-between"><span id="vinfo"></span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="alt" id="fsb" style="min-height:44px">Pantalla completa</button><button class="alt hide" id="orig" style="min-height:44px">Guardar original</button><button class="alt" id="addv" style="min-height:44px">Añadir vídeos</button><button class="alt" id="other" style="min-height:44px">Cambiar vídeo</button></span></div>
         <p class="sum hide" id="omsg" role="status"></p>
+        <button class="alt hide" id="osee">Ver en la galería</button>
         <div id="cpw" class="hide" style="display:grid;gap:6px"><p class="sum">Así quedará (zoom y giro)</p><canvas id="cprev" width="480" height="270"></canvas></div>
       </div>
     </section>
@@ -272,6 +273,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,#drop:focus-visibl
       <button id="dl">Descargar</button>
       <div class="bar hide" id="dlbar"><i></i></div>
       <p class="sum hide" id="dlmsg" role="status"></p>
+      <button class="alt hide" id="dlsee">Ver en la galería</button>
       <button class="alt" id="fsr">Ver a pantalla completa</button>
       <button id="next">Convertir otro vídeo con estos ajustes</button>
       <button class="alt" id="again">Ajustar y volver a convertir</button>
@@ -535,7 +537,7 @@ async function addFiles(list,replace,keep){
 const freeClip=c=>{URL.revokeObjectURL(c.url);if(c.file.original)c.file.original.release();else if(native&&c.file.source)native.forgetFile(c.file.source)};
 function select(i){
   if(i<0||i>=clips.length)return;active=i;ready=false;fpsS=[];lmt=null;$('fpsd').classList.add('hide');
-  $('omsg').classList.add('hide');v.src=clips[i].url;v.dataset.name=clips[i].name;renderClips();
+  $('omsg').classList.add('hide');seeSaved($('osee'));v.src=clips[i].url;v.dataset.name=clips[i].name;renderClips();
 }
 function renderClips(){
   $('ladd').classList.toggle('hide',!clips.length||!!link);$('orig').classList.toggle('hide',!(clips[active]&&clips[active].file.fromLink));
@@ -567,7 +569,8 @@ file.onchange=()=>{const l=[...file.files];file.value='';if(!l.length)return;
     // la app convierte el archivo original: aquí se empareja cada uno con el que ella conoce
     const known=JSON.parse(native.pickedFiles());
     if(known.length===l.length&&l.every((f,i)=>known[i].size<0||known[i].size===f.size))l.forEach((f,i)=>{f.source=known[i].id})}
-  addFiles(l,!addMode,keepSettings)};
+  // el enlace ya no es el del vídeo abierto
+  const replace=!addMode;addFiles(l,replace,keepSettings).then(ok=>{if(ok&&replace&&$('lurl').value===openLink)$('lurl').value=''})};
 $('other').onclick=e=>{e.preventDefault();choose(false,false)};
 $('addv').onclick=()=>choose(true,false);
 $('next').onclick=()=>choose(false,true);
@@ -581,6 +584,7 @@ document.addEventListener('drop',e=>{const l=[...e.dataTransfer.files];if(l.leng
 const SERVER='';
 const LHELP='https://github.com/mr-santazos/mp4-a-gif#app-de-android';
 let link=null; // AbortController del enlace que se está trayendo
+let openLink=null; // el del vídeo abierto: sigue escrito mientras se trabaja con él
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const lsay=(t,bad)=>{const m=$('lmsg');m.textContent=t;m.className=bad?'warn':'sum'};
 const lprog=p=>{$('lbar').classList.toggle('hide',p===null);$('lbar').firstElementChild.style.width=(p||0)*100+'%'};
@@ -602,8 +606,10 @@ const nativeSource={
   file:(id,signal)=>fetch('/video/'+id,{signal}),drop:id=>native.cancel(id),
   // el archivo se queda en el móvil mientras el vídeo esté abierto, para guardar el original sin pasarlo por la página
   keep:id=>({id,save:name=>native.saveOriginal(id,name),release:()=>native.cancel(id)})};
-// Guardar en la galería una copia de un archivo de la app. Falla si no se puede
-async function followCopy(copy,onProgress){for(;;){const s=JSON.parse(native.saveState(copy));if(s.status==='done')return;if(s.status!=='working')throw new Error('save');onProgress(s.progress);await pause(150)}}
+// Botón que abre lo que se acaba de guardar; sin copia, se esconde
+const seeSaved=(b,copy)=>{b.classList.toggle('hide',!copy);b.onclick=()=>native.openSaved(copy)};
+// Guardar en la galería una copia de un archivo de la app. Devuelve su id; falla si no se puede
+async function followCopy(copy,onProgress){for(;;){const s=JSON.parse(native.saveState(copy));if(s.status==='done')return copy;if(s.status!=='working')throw new Error('save');onProgress(s.progress);await pause(150)}}
 function serverSource(base,signal){
   const api=async(path,opt)=>{let r,d;
     try{r=await fetch(base+'/api/videos'+path,opt);d=await r.json()}catch(e){if(signal.aborted)throw e;throw new LinkError('Se ha perdido la conexión con el servidor. Vuelve a intentarlo.')}
@@ -683,7 +689,7 @@ function readLink(box=$('lurl'),say=lsay){
 }
 async function addLink(replace,page){
   if(link)return;
-  const url=readLink();if(!url)return;
+  const url=readLink();if(!url)return;const typed=$('lurl').value;
   link=new AbortController();const{signal}=link;
   $('lgo').disabled=true;$('lcancel').classList.remove('hide');renderClips();lsay('Buscando el vídeo en la página…');
   let f=null;
@@ -696,7 +702,7 @@ async function addLink(replace,page){
     f.fromLink=true;lprog(null);
     if(busy)lsay('Vídeo listo. Se abrirá cuando termine la conversión en marcha.');
     while(busy){await pause(300);signal.throwIfAborted()}
-    if(await addFiles([f],replace)){lsay('Vídeo listo: ajusta el recorte y conviértelo, o guarda el original.');$('lurl').value='';f=null}
+    if(await addFiles([f],replace)){lsay('Vídeo listo: ajusta el recorte y conviértelo, o guarda el original.');openLink=typed;f=null}
     else lsay('El vídeo se ha extraído, pero tu navegador no puede abrirlo.',true);
   }catch(e){
     if(signal.aborted)lsay('Cancelado.');
@@ -705,6 +711,10 @@ async function addLink(replace,page){
 }
 $('lform').onsubmit=e=>{e.preventDefault();addLink(true)};
 $('ladd').onclick=()=>addLink(false);
+// al tocar el campo se selecciona el enlace anterior, para pegar el siguiente encima
+let linkFocus=false;
+$('lurl').addEventListener('focus',()=>{linkFocus=$('lurl').value!==''&&$('lurl').value===openLink;if(linkFocus)$('lurl').select()});
+$('lurl').addEventListener('click',()=>{if(linkFocus)$('lurl').select();linkFocus=false});
 // Navegador de la app de Android: para iniciar sesión, o para que la página cargue el vídeo
 $('lopen').classList.toggle('hide',!native);
 $('lopen').onclick=()=>{if(link)return;const url=readLink();if(url)native.browse(url)};
@@ -713,9 +723,9 @@ $('uses').onclick=()=>{native.clearSessions();$('uses').textContent='Sesiones ce
 $('lcancel').onclick=()=>link&&link.abort();
 $('orig').onclick=async()=>{const c=clips[active];if(!c)return;
   if(native){
-    const m=$('omsg'),b=$('orig');m.className='sum';m.textContent='Guardando el original…';b.disabled=true;
-    let ok=false;try{await followCopy(c.file.original.save(c.file.name),p=>{m.textContent=`Guardando el original… ${Math.round(p*100)} %`});ok=true}catch(e){console.error(e)}
-    b.disabled=false;m.className=ok?'sum':'warn';m.textContent=ok?'Original guardado en la galería, en la carpeta «MP4 a GIF».':'No se ha podido guardar. Comprueba que queda espacio en el móvil.';return}
+    const m=$('omsg'),b=$('orig');m.className='sum';m.textContent='Guardando el original…';b.disabled=true;seeSaved($('osee'));
+    let ok=false,copy;try{copy=await followCopy(c.file.original.save(c.file.name),p=>{m.textContent=`Guardando el original… ${Math.round(p*100)} %`});ok=true}catch(e){console.error(e)}
+    b.disabled=false;if(clips[active]!==c)return;seeSaved($('osee'),copy);m.className=ok?'sum':'warn';m.textContent=ok?'Original guardado en la galería, en la carpeta «MP4 a GIF».':'No se ha podido guardar. Comprueba que queda espacio en el móvil.';return}
   const a=document.createElement('a');a.href=c.url;a.download=c.file.name;document.body.appendChild(a);a.click();a.remove()};
 
 // ---- Fotos: todas las de una web, solo en la app de Android ----
@@ -985,7 +995,7 @@ function showResult(r,preview,info){
   $('rtitle').textContent={gif:'Tu GIF está listo',png:'Tu PNG animado está listo',mp4:'Tu vídeo MP4 está listo'}[fm];
   dlLabel();$('dl').disabled=false;$('dl').className='';$('dlbar').classList.add('hide');
   $('rprev').classList.add('hide');showPreview(preview,fm==='mp4');
-  $('rsize').textContent=kb(r.size);$('rinfo').textContent=info;$('dlmsg').classList.add('hide');
+  $('rsize').textContent=kb(r.size);$('rinfo').textContent=info;$('dlmsg').classList.add('hide');seeSaved($('dlsee'));
   $('res').style.display='grid';$('res').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});
 }
 // copy: es una copia en vídeo de un GIF o PNG animado
@@ -1186,13 +1196,13 @@ $('dl').onclick=async()=>{
   if(!dl){const a=document.createElement('a');a.href=gifUrl;a.download=filename;document.body.appendChild(a);a.click();a.remove();
     b.textContent='✓ Descarga iniciada';setTimeout(()=>{if(result===r)dlLabel()},4000);
     say('Se guarda en la carpeta de descargas. Si no aparece, mantén pulsado el resultado (o clic derecho → Guardar).');return}
-  b.disabled=true;b.textContent='Guardando…';m.classList.add('hide');bar.firstElementChild.style.width='0';bar.classList.remove('hide');
-  let ok=false,why='';
-  try{await dl.save({filename,data:r.data},p=>{if(result===r){b.textContent=`Guardando… ${Math.round(p*100)} %`;bar.firstElementChild.style.width=p*100+'%'}});ok=true}
+  b.disabled=true;b.textContent='Guardando…';m.classList.add('hide');seeSaved($('dlsee'));bar.firstElementChild.style.width='0';bar.classList.remove('hide');
+  let ok=false,why='',copy;
+  try{copy=await dl.save({filename,data:r.data},p=>{if(result===r){b.textContent=`Guardando… ${Math.round(p*100)} %`;bar.firstElementChild.style.width=p*100+'%'}});ok=true}
   catch(e){const c=e&&e.code;console.error(e);why=c==='declined'?'Descarga cancelada.':c==='rate_limited'?'Espera un momento y vuelve a intentarlo.':c==='host_unavailable'?'Esta app no puede guardar archivos: abre la página en un navegador.':native?'No se ha podido guardar. Comprueba que queda espacio en el móvil.':'No se ha podido descargar. Mantén pulsado el resultado para guardarlo.'}
   if(result!==r)return;
   bar.classList.add('hide');b.disabled=false;
-  if(ok){b.textContent='✓ Guardado · Guardar otra copia';b.className='alt';say(dl.done||'Archivo guardado.')}else{dlLabel();say(why,true)}
+  if(ok){b.textContent='✓ Guardado · Guardar otra copia';b.className='alt';say(dl.done||'Archivo guardado.');if(native)seeSaved($('dlsee'),copy)}else{dlLabel();say(why,true)}
 };
 upd();
 window.takeSharedLink();

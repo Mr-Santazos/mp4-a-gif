@@ -3,6 +3,7 @@ package io.github.mrsantazos.mp4agif
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
@@ -24,11 +25,12 @@ class Gallery(private val resolver: ContentResolver) {
     fun begin(name: String, type: String, album: String = ""): String = try {
         val isImage = type.startsWith("image/")
         val volume = MediaStore.VOLUME_EXTERNAL_PRIMARY
-        val folder = if (isImage) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_MOVIES
+        // los vídeos, junto a los GIF: en dos carpetas del mismo nombre parecía que faltaban. Android 10 no lo permite
+        val folder = if (isImage || Build.VERSION.SDK_INT >= 30) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_MOVIES
         val uri = resolver.insert(
             if (isImage) MediaStore.Images.Media.getContentUri(volume) else MediaStore.Video.Media.getContentUri(volume),
             ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, shortName(name))
                 put(MediaStore.MediaColumns.MIME_TYPE, type)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/MP4 a GIF/$album")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -50,6 +52,7 @@ class Gallery(private val resolver: ContentResolver) {
     }
 
     private val copies = ConcurrentHashMap<String, String>()
+    private val saved = ConcurrentHashMap<String, Uri>()
 
     /** Copia un archivo en segundo plano. El avance se consulta con [copyState]. */
     fun startCopy(file: File, name: String, onSaved: () -> Unit): String {
@@ -57,24 +60,40 @@ class Gallery(private val resolver: ContentResolver) {
         copies[copy] = state("working", 0.0)
         thread {
             val total = file.length().coerceAtLeast(1)
-            val ok = save(file, name, typeOf(file)) { copies[copy] = state("working", it.toDouble() / total) }
-            copies[copy] = state(if (ok) "done" else "error", 1.0)
-            if (ok) onSaved()
+            // la galería ordena por la fecha que lleva dentro el vídeo: sin esto, uno antiguo no sale entre los recientes
+            runCatching { Mp4Date.set(file, System.currentTimeMillis()) }.onFailure { Log.w("Gallery", "fecha", it) }
+            val uri = store(file, name, typeOf(file), "") { copies[copy] = state("working", it.toDouble() / total) }
+            if (uri != null) saved[copy] = uri
+            copies[copy] = state(if (uri != null) "done" else "error", 1.0)
+            if (uri != null) onSaved()
         }
         return copy
     }
+
+    /** Dónde ha quedado una copia terminada. */
+    fun savedUri(copy: String): Uri? = saved[copy]
 
     fun copyState(copy: String): String = copies[copy] ?: state("error", 0.0)
 
     private fun state(status: String, progress: Double) =
         JSONObject().put("status", status).put("progress", progress).toString()
 
-    fun save(file: File, name: String, type: String, album: String = "", onProgress: (Long) -> Unit = {}): Boolean {
+    fun save(file: File, name: String, type: String, album: String = "", onProgress: (Long) -> Unit = {}): Boolean =
+        store(file, name, type, album, onProgress) != null
+
+    private fun store(file: File, name: String, type: String, album: String, onProgress: (Long) -> Unit): Uri? {
         val id = begin(name, type, album)
-        val item = items[id] ?: return false
+        val item = items[id] ?: return null
         val copied = runCatching { file.inputStream().use { copy(it, item.out, onProgress) } }
             .onFailure { Log.e("Gallery", "save", it) }
-        return end(id, copied.isSuccess)
+        if (!end(id, copied.isSuccess)) return null
+        // no basta con que Android acepte el archivo: tiene que estar ahí, y entero
+        val size = runCatching { resolver.openFileDescriptor(item.uri, "r")!!.use { it.statSize } }
+            .onFailure { Log.e("Gallery", "comprobación", it) }.getOrDefault(-1)
+        if (size == file.length()) return item.uri
+        Log.e("Gallery", "se han guardado $size bytes de ${file.length()}")
+        runCatching { resolver.delete(item.uri, null, null) }
+        return null
     }
 
     /** Publica el archivo, o lo borra si algo ha fallado. */
@@ -91,5 +110,23 @@ class Gallery(private val resolver: ContentResolver) {
         }
         resolver.delete(item.uri, null, null)
         return false
+    }
+
+    companion object {
+        private const val MAX_NAME_BYTES = 180
+
+        /** Android no admite nombres de más de 255 bytes, y un emoji ocupa cuatro. Conserva la extensión. */
+        fun shortName(name: String): String {
+            val extension = name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+            val base = StringBuilder()
+            var bytes = 0
+            for (point in name.removeSuffix(extension).codePoints()) {
+                val text = String(Character.toChars(point))
+                bytes += text.toByteArray().size
+                if (bytes > MAX_NAME_BYTES) break
+                base.append(text)
+            }
+            return "$base$extension"
+        }
     }
 }

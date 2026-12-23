@@ -24,6 +24,7 @@
     <string name="not_converted">No se ha podido convertir</string>
     <string name="extracting">Trayendo el vídeo</string>
     <string name="saved">Guardado en la galería</string>
+    <string name="no_viewer">No hay ninguna app para abrirlo. El archivo está guardado en la galería.</string>
     <string name="channel_running">Conversiones en marcha</string>
     <string name="channel_finished">Conversiones terminadas</string>
     <color name="red">#e4002b</color>

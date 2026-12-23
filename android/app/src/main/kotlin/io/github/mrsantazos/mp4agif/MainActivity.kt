@@ -216,6 +216,17 @@ class MainActivity : Activity() {
         @JavascriptInterface fun saveOriginal(id: String, name: String) = copy(extractor.file(id), name)
         @JavascriptInterface fun saveResult(id: String, name: String) = copy(converter.file(id), name)
         @JavascriptInterface fun saveState(copy: String) = gallery.copyState(copy)
+        /** Abre en la galería una copia ya guardada. */
+        @JavascriptInterface fun openSaved(copy: String) = runOnUiThread {
+            val uri = gallery.savedUri(copy) ?: return@runOnUiThread
+            val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, contentResolver.getType(uri))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            try {
+                startActivity(view)
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(applicationContext, R.string.no_viewer, Toast.LENGTH_LONG).show()
+            }
+        }
         /** Los últimos vídeos elegidos en el móvil: [{id, size}]. */
         @JavascriptInterface fun pickedFiles() = pickedFiles.get()
         @JavascriptInterface fun forgetFile(id: String) = converter.forget(id)
