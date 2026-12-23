@@ -58,6 +58,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .field button:disabled{opacity:1;background:var(--key);color:var(--mute)}
 #chain{display:grid;gap:8px;padding:14px;border-radius:12px;background:var(--card)}
 .sum{font-size:15px;color:var(--mute)}
+#sum b{white-space:nowrap}
 .sum:empty,.warn:empty{display:none}
 .sum b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
 .warn{color:var(--bad);font-size:15px}
@@ -559,15 +560,50 @@ if(native)dl={done:'Está en la galería, en la carpeta «MP4 a GIF».',async sa
 (async()=>{try{if(window.claude&&window.claude.use)dl=await window.claude.use('downloads')}catch(e){dl=null}})();
 
 // ---- Avance de la conversión, con el tiempo que queda según el ritmo de los últimos segundos ----
-const left=s=>s<60?`${Math.max(1,Math.ceil(s/5)*5)} s`:s<3600?`${Math.floor(s/60)} min${s<600&&Math.round(s%60/10)%6?` ${Math.round(s%60/10)*10} s`:''}`:`${Math.floor(s/3600)} h ${Math.round(s%3600/60)} min`;
+function left(s){
+  s=s<=55?Math.max(5,Math.ceil(s/5)*5):s<595?Math.round(s/10)*10:Math.round(s/60)*60;
+  const h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;
+  return[h&&`${h} h`,m&&`${m} min`,r&&`${r} s`].filter(Boolean).join(' ')}
 let pace=[],eta='',etaAt=0;
 function startProgress(){pace=[];eta='';etaAt=0;$('prog').classList.remove('hide');closeResult();$('quick').disabled=true;$('pb').style.width='0';$('pt').textContent='Preparando…'}
 function progress(done,total){
   const now=performance.now(),p=done/total;$('pb').style.width=p*100+'%';
+  if(job&&!job.hidden)job.p=p;
   pace.push([now,p]);while(pace.length>2&&now-pace[1][0]>15000)pace.shift();
   const[t0,p0]=pace[0];
   if(now-t0>2000&&p>p0&&now-etaAt>1000){eta=' · quedan ~'+(left((1-p)*(now-t0)/(p-p0)/1000));etaAt=now}
   $('pt').textContent=p>=1?'Terminando…':`Fotograma ${done} de ${total}${eta}`;
+}
+
+// ---- Cuánto tardará la conversión, antes de empezarla ----
+// Segundos por fotograma, por millón de píxeles del resultado y por millón de píxeles leídos del vídeo original, medidos en
+// un ordenador. En la app son segundos de un núcleo. Cada conversión corrige la cuenta con la velocidad real del dispositivo
+const COST={app:{gif:[.027,.35,.011],png:[.011,.58,.032],mp4:[.003,.027,.0056]},web:{gif:[.11,.31,.003],png:[.14,.01,.003],mp4:[.07,.03,.003]}};
+const SPK='mp4agif-ritmo';
+let speeds={},job=null;
+try{speeds=JSON.parse(localStorage.getItem(SPK))||{}}catch(e){}
+function baseTime(fm,P,W,H){
+  const app=canNative(),sp=spd(),[a,b,c]=COST[app?'app':'web'][fm],px=W*H/1e6;let n=0,read=0;
+  for(const{c:k,t}of P){n+=t.length;read+=k.vw*k.vh/1e6*(app?(k.b-k.a)*30:t.length)}
+  if(app&&fm==='gif')n*=Math.min(1,50/(fps.value*sp)); // la app no pasa de 50 fps en un GIF
+  const s=n*(a+b*px*(fm==='gif'&&!$('dith').checked?.7:1))+read*c;
+  return .3+(app?s/Math.min(4,navigator.hardwareConcurrency||4):s)}
+const speedKey=fm=>(canNative()?'app-':'web-')+fm;
+function speed(fm){
+  const k=speedKey(fm);if(speeds[k]>0)return speeds[k];
+  // sin conversiones de este formato, vale la velocidad de los demás
+  const o=Object.keys(speeds).filter(x=>x.slice(0,4)===k.slice(0,4)&&speeds[x]>0);
+  return o.length?Math.exp(o.reduce((s,x)=>s+Math.log(speeds[x]),0)/o.length):1}
+function startJob(){const fm=$('fmt').value,{W,H}=outDims();job={k:speedKey(fm),base:baseTime(fm,plan(fm),W,H),t0:performance.now(),t:0,p:0,hidden:document.hidden}}
+// Con la app detrás, Android la frena: solo cuenta lo que ha hecho a la vista
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&job&&!job.hidden){job.hidden=true;job.t=performance.now()-job.t0}});
+function endJob(done){
+  const j=job;job=null;if(!j)return;
+  if(!j.hidden){j.t=performance.now()-j.t0;if(done)j.p=1}
+  if(j.t<1000||j.p<.2)return;
+  const r=Math.min(100,Math.max(.01,j.t/1000/(j.base*j.p))),old=speeds[j.k];
+  speeds[j.k]=old>0?Math.sqrt(old*r):r;
+  try{localStorage.setItem(SPK,JSON.stringify(speeds))}catch(e){}
 }
 
 // ---- Vídeos (uno o varios, que se unen en orden) ----
@@ -958,12 +994,12 @@ function upd(){
   if(!dur||active<0)return;
   if(ready&&clips[active]){clips[active].a=a;clips[active].b=b;rangeText()}
   $('seg').style.left=(a/dur*100)+'%';$('seg').style.width=(Math.max(0,b-a)/dur*100)+'%';
-  const fm=$('fmt').value,sp=spd(),n=plan(fm).reduce((s,p)=>s+p.t.length,0),{W,H,sw}=outDims(),tot=fm==='mp4'?n/fps.value*sp:n/fps.value;
-  $('sum').innerHTML=(clips.length>1?`<b>${clips.length}</b> vídeos unidos · `:'')+`<b>${n}</b> fotogramas · <b>${W}×${H}</b> px · dura <b>${fmt(tot/sp)}</b>`;go.textContent=GOTXT[fm];
+  const fm=$('fmt').value,sp=spd(),P=plan(fm),n=P.reduce((s,p)=>s+p.t.length,0),{W,H,sw}=outDims(),tot=fm==='mp4'?n/fps.value*sp:n/fps.value;
+  $('sum').innerHTML=(clips.length>1?`<b>${clips.length}</b> vídeos unidos · `:'')+`<b>${n}</b> fotogramas · <b>${W}×${H}</b> px · dura <b>${fmt(tot/sp)}</b> · se convierte en <b>~${left(baseTime(fm,P,W,H)*speed(fm))}</b>`;go.textContent=GOTXT[fm];
   if(cropOn()){const z=(rot()%180?H:W)/sw;$('cinfo').innerHTML=`Zona <b>${Math.round(sw)}×${Math.round(outDims().sh)}</b> px → salida <b>${W}×${H}</b> px`+(z>1.01?` (ampliada ×${nf(z)}). Al ampliar no se gana detalle: los píxeles se interpolan.`:'')}
   const w=$('warn');let msg='';
   if(clips.some(c=>c.b-c.a<0.1))msg='En cada vídeo, el final tiene que ir después del inicio.';
-  else if(n*W*H>4e8)msg='Es mucho trabajo: tardará varios minutos y el archivo será muy grande.'+(canNative()?'':' Si el navegador se queda sin memoria, acorta los tramos.');
+  else if(n*W*H>4e8)msg='El archivo será muy grande.'+(canNative()?'':' Si el navegador se queda sin memoria, acorta los tramos.');
   else if(fm!=='mp4'&&fps.value*sp>50)msg='Más de 50 fotogramas por segundo efectivos: muchos visores no lo reproducen a esa velocidad.';
   else if(clips.length>1&&clips.some(c=>Math.abs((c.vw/c.vh)/(clips[0].vw/clips[0].vh)-1)>0.01))msg='Los vídeos tienen distinta proporción: el tamaño lo marca el primero y los demás se encajan con bandas negras.';
   w.textContent=msg;w.classList.toggle('hide',!msg);go.disabled=busy||clips.some(c=>c.b-c.a<0.1);
@@ -983,7 +1019,7 @@ for(const id of['fmt','w','col','q']){
   const show=()=>bs.forEach((b,i)=>{const on=i===s.selectedIndex;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
   s.addEventListener('input',show);show();s.classList.add('hide');s.after(g)}
 fps.addEventListener('input',()=>{fps.value=Math.round(+fps.value)});
-['fps','w','sp','col'].forEach(id=>$(id).addEventListener('input',upd));
+['fps','w','sp','col','dith'].forEach(id=>$(id).addEventListener('input',upd));
 
 // Previsualización: con «Repetir en bucle» marcado, el vídeo se repite entre Inicio y Fin a la velocidad elegida
 const looping=()=>$('loop').checked&&!busy&&dur>0;
@@ -1035,7 +1071,7 @@ const seek=t=>new Promise(r=>{
 
 async function convertImg(){
   busy=true;vfcMiss=0;cancel=false;go.disabled=true;v.pause();v.controls=false;
-  startProgress();await checkEnds();
+  startProgress();await checkEnds();startJob();
   const fm=$('fmt').value,f=+fps.value,sp=spd(),{W,H}=outDims(),P=plan(fm),total=P.reduce((s,p)=>s+p.t.length,0),tot=total/f;
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d',{willReadFrequently:true});cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';
   const blobUrl=URL.createObjectURL(new Blob([$('wk').textContent],{type:'text/javascript'}));
@@ -1064,12 +1100,12 @@ async function convertImg(){
     }
     worker.postMessage({t:'end'});
     const parts=await Promise.race([result,new Promise((_,rj)=>{const c=setInterval(()=>{if(cancel){clearInterval(c);rj('cancel')}},200);result.finally(()=>clearInterval(c))})]);
-    const data=new Blob(parts,{type:fm==='png'?'image/png':'image/gif'});
+    endJob(true);const data=new Blob(parts,{type:fm==='png'?'image/png':'image/gif'});
     showResult({ext:fm,size:data.size,data},data,(clips.length>1?`${clips.length} vídeos unidos · `:'')+`${total} fotogramas · ${W}×${H} px · ${fmt(tot/sp)}${$('loop').checked?' · en bucle':''}`);
   }catch(err){
     $('pt').textContent=err==='cancel'?'Cancelado.':'Algo falló al convertir. Prueba con menos fotogramas o menor ancho.';
   }finally{
-    worker.terminate();worker=null;busy=false;v.controls=!cropOn();startPreview();
+    endJob();worker.terminate();worker=null;busy=false;v.controls=!cropOn();startPreview();
     if(!cancel&&$('res').style.display==='grid')$('prog').classList.add('hide');
     upd();
   }
@@ -1151,7 +1187,7 @@ async function clipAudio(c,sp,len){
 }
 async function convertMp4(){
   busy=true;vfcMiss=0;cancel=false;go.disabled=true;v.pause();v.controls=false;
-  startProgress();await checkEnds();
+  startProgress();await checkEnds();startJob();
   const f=+fps.value,sp=spd(),{W,H}=outDims(),P=plan('mp4'),total=P.reduce((s,p)=>s+p.t.length,0),tot=total/f*sp;
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d');cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';
   let venc=null,aenc=null,err=null,withAudio=false;
@@ -1197,13 +1233,13 @@ async function convertMp4(){
       }
     }
     await venc.flush();if(err)throw err;venc.close();venc=null;muxer.finalize();
-    const data=new Blob([muxer.target.buffer],{type:'video/mp4'});
+    endJob(true);const data=new Blob([muxer.target.buffer],{type:'video/mp4'});
     showResult({ext:'mp4',size:data.size,data},data,(clips.length>1?`${clips.length} vídeos unidos · `:'')+`${total} fotogramas · ${W}×${H} px · ${nf(f)} fps · ${fmt(tot/sp)} · ${withAudio?'con audio':'sin audio'}${$('aud').checked&&!withAudio?' (no hay audio o el navegador no puede codificarlo)':''}`);
   }catch(e){
     $('pt').textContent=e==='cancel'?'Cancelado.':e==='nocodec'?'Tu navegador no puede crear vídeo H.264 a este tamaño. Prueba con un ancho menor.':'Algo falló al crear el MP4. Prueba con tramos más cortos o un ancho menor.';
     if(e!=='cancel')console.error(e);
   }finally{
-    try{venc&&venc.state!=='closed'&&venc.close()}catch(_){}try{aenc&&aenc.state!=='closed'&&aenc.close()}catch(_){}
+    endJob();try{venc&&venc.state!=='closed'&&venc.close()}catch(_){}try{aenc&&aenc.state!=='closed'&&aenc.close()}catch(_){}
     busy=false;v.controls=!cropOn();startPreview();
     if(!cancel&&$('res').style.display==='grid')$('prog').classList.add('hide');
     upd();
@@ -1222,15 +1258,15 @@ async function convertNative(){
     const spec={format:fm,width:bw,height:bh,rotation:rot(),fps:f,speed:sp,frames:total,loop:$('loop').checked,colors:+$('col').value,dither:$('dith').checked,quality:$('q').value,audio:$('aud').checked,
       clips:P.map(({c})=>{const[w,h]=fit(z.w*c.vw/(z.h*c.vh),bw,bh);return{source:c.file.source,start:c.a,end:c.b,...z,width:Math.max(2,Math.round(w)),height:Math.max(2,Math.round(h))}})};
     if(cancel)throw 'cancel';
-    id=native.convert(JSON.stringify(spec));
+    startJob();id=native.convert(JSON.stringify(spec));
     let s;
     for(;;){
       s=JSON.parse(native.convertState(id));
       if(cancel)throw 'cancel';
       if(s.status==='error')throw new LinkError(s.error);
-      if(s.status==='ready')break;
+      if(s.status==='ready'){endJob(true);break}
       if(s.kind==='convert')progress(s.frame,total);
-      else{$('pt').textContent=s.kind==='copy'?`Leyendo el vídeo… ${Math.round(s.progress*100)} %`:'Preparando…';$('pb').style.width=s.kind==='copy'?s.progress*100+'%':'0'}
+      else{if(job)job.t0=performance.now();$('pt').textContent=s.kind==='copy'?`Leyendo el vídeo… ${Math.round(s.progress*100)} %`:'Preparando…';$('pb').style.width=s.kind==='copy'?s.progress*100+'%':'0'}
       await pause(300);
     }
     // una imagen se abre entera en memoria; un vídeo, no
@@ -1244,7 +1280,7 @@ async function convertNative(){
     $('pt').textContent=e==='cancel'?'Cancelado.':e instanceof LinkError&&e.message||'Algo ha fallado al convertir. Vuelve a intentarlo.';
     if(e!=='cancel')console.error(e);
   }finally{
-    if(id)native.convertCancel(id);
+    endJob();if(id)native.convertCancel(id);
     busy=false;v.controls=!cropOn();startPreview();if(result)$('prog').classList.add('hide');upd();
   }
 }

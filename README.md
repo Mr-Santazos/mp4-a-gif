@@ -19,7 +19,7 @@ Aplicación web para recortar vídeos (MP4, MOV, WebM), hacer zoom en una zona y
 - Detección de los fps del vídeo para usarlos en la salida.
 - Instalable como app (PWA) con icono propio y uso sin conexión.
 - Previsualización en bucle a la velocidad elegida, pantalla completa del vídeo y del resultado.
-- Tiempo restante durante la conversión.
+- Tiempo estimado antes de convertir, que se ajusta a la velocidad del dispositivo con cada conversión, y tiempo restante mientras convierte.
 - Convertir otro vídeo conservando los mismos ajustes.
 
 ## Uso
