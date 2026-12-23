@@ -82,7 +82,7 @@ class BrowserActivity : Activity() {
         }
         button = Button(this).apply {
             background = GradientDrawable().apply {
-                setColor(getColor(R.color.red))
+                setColor(getColor(R.color.ivory))
                 cornerRadius = padding * 1.2f
             }
             setTextColor(getColor(R.color.black))

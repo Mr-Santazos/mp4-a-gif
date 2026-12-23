@@ -27,8 +27,10 @@
     <string name="no_viewer">No hay ninguna app para abrirlo. El archivo está guardado en la galería.</string>
     <string name="channel_running">Conversiones en marcha</string>
     <string name="channel_finished">Conversiones terminadas</string>
-    <color name="red">#ee2f22</color>
-    <color name="black">#140c0d</color>
+    <color name="red">#d3342b</color>
+    <color name="black">#141110</color>
+    <color name="ivory">#f5efe8</color>
+    <color name="icon">#1b1716</color>
     <!-- siempre oscura, como index.html -->
     <style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar">
         <item name="android:windowBackground">@color/black</item>
