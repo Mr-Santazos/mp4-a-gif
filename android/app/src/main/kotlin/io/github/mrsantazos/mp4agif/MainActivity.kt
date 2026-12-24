@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     private lateinit var extractor: Extractor
     private lateinit var converter: Converter
     private lateinit var gallery: Gallery
+    private lateinit var gifs: Gifs
     private lateinit var updater: Updater
     private lateinit var photoSearch: PhotoSearch
     private val sharedLink = AtomicReference<String>()
@@ -47,6 +48,7 @@ class MainActivity : Activity() {
         extractor = Extractor(applicationContext)
         converter = Converter(applicationContext, extractor::file)
         gallery = Gallery(contentResolver)
+        gifs = Gifs(applicationContext)
         updater = Updater(this)
         web = WebView(this)
         web.setBackgroundColor(getColor(R.color.black)) // sin destello blanco al abrir
@@ -88,6 +90,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         converter.close()
         extractor.close()
+        gifs.close()
         updater.close()
         photoSearch.close()
         (web.parent as ViewGroup).removeView(web)
@@ -113,6 +116,7 @@ class MainActivity : Activity() {
             .addPathHandler("/video/") { id -> extractor.file(id)?.let(::serve) }
             .addPathHandler("/result/") { id -> converter.file(id)?.let(::serve) }
             .addPathHandler("/photo/") { id -> Photos.thumb(id) }
+            .addPathHandler("/gif/") { id -> gifs.thumb(id)?.let(::serve) }
             .addPathHandler("/cast/") { id -> Cast.thumb(id) }
             .addPathHandler("/preview/") { id -> converter.previewFile(id)?.let(::serve) }
             .build()
@@ -173,12 +177,27 @@ class MainActivity : Activity() {
             if (resultCode == RESULT_OK && data != null) Cast.addPicked(urisOf(data))
             return
         }
+        if (requestCode == PICK_GIFS) {
+            if (resultCode == RESULT_OK && data != null) gifs.add(urisOf(data))
+            web.evaluateJavascript("window.followGifs&&followGifs()", null)
+            return
+        }
         if (requestCode != PICK_VIDEOS) return super.onActivityResult(requestCode, resultCode, data)
         val uris = data?.takeIf { resultCode == RESULT_OK }?.let(::urisOf)?.takeIf { it.isNotEmpty() }?.toTypedArray()
         // antes de avisar a la página, que los pide en cuanto recibe los archivos
         pickedFiles.set(converter.register(uris.orEmpty().toList()))
         fileCallback?.onReceiveValue(uris)
         fileCallback = null
+    }
+
+    private fun pickDocuments(type: String, request: Int, more: Intent.() -> Unit = {}) {
+        val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type)
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true).apply(more)
+        try {
+            @Suppress("DEPRECATION") startActivityForResult(pick, request)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(applicationContext, R.string.no_picker, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun urisOf(data: Intent): List<Uri> {
@@ -230,13 +249,16 @@ class MainActivity : Activity() {
         @JavascriptInterface fun castList() = Cast.describe()
         @JavascriptInterface fun castPick() = runOnUiThread {
             // con este selector, el permiso para leer los archivos dura lo que dure la lista
-            val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*")).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            try {
-                @Suppress("DEPRECATION") startActivityForResult(pick, PICK_CAST)
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(applicationContext, R.string.no_picker, Toast.LENGTH_LONG).show()
-            }
+            pickDocuments("*/*", PICK_CAST) { putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*")) }
+        }
+        /** Elige GIF para «Fusión». Cuando vuelve, la página los pide con [gifsState]. */
+        @JavascriptInterface fun gifsPick() = runOnUiThread { pickDocuments("image/gif", PICK_GIFS) }
+        @JavascriptInterface fun gifsState() = gifs.state()
+        @JavascriptInterface fun gifsRemove(id: String) = gifs.remove(id)
+        /** ids: los de los GIF en el orden elegido, en JSON. El resultado se sigue como el de [convert]. */
+        @JavascriptInterface fun gifsMerge(ids: String, width: Int, height: Int): String {
+            runOnUiThread(::askForNotifications)
+            return converter.merge(gifs.get(JSONArray(ids).let { list -> (0 until list.length()).map(list::getString) }), width, height)
         }
         /** Añade el vídeo extraído de un enlace, o el resultado de una conversión. */
         @JavascriptInterface fun castAdd(id: String, name: String) =
@@ -322,5 +344,6 @@ class MainActivity : Activity() {
         const val NOTIFICATIONS = 3
         const val BROWSE_PHOTOS = 4
         const val PICK_CAST = 5
+        const val PICK_GIFS = 6
     }
 }

@@ -9,7 +9,6 @@ import android.media.ThumbnailUtils
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
-import android.provider.OpenableColumns
 import android.system.Os
 import android.util.Log
 import android.util.Size
@@ -81,7 +80,7 @@ object Cast {
                 val copy = File(folder, id)
                 return@mapNotNull try {
                     context.contentResolver.openInputStream(uri)!!.use { from -> copy.outputStream().use(from::copyTo) }
-                    CastItem(id, kind, nameOf(uri), type, copy.path)
+                    CastItem(id, kind, nameOf(context.contentResolver, uri), type, copy.path)
                 } catch (e: Exception) {
                     Log.e(TAG, "copiar", e)
                     copy.delete()
@@ -93,7 +92,7 @@ object Cast {
             } catch (e: SecurityException) {
                 Log.w(TAG, "permiso", e) // servirá hasta que se cierre la app
             }
-            CastItem(newId(), kind, nameOf(uri), type, uri.toString())
+            CastItem(newId(), kind, nameOf(context.contentResolver, uri), type, uri.toString())
         }
         add(new)
     }
@@ -232,11 +231,6 @@ object Cast {
     }
 
     private fun newId() = UUID.randomUUID().toString()
-
-    private fun nameOf(uri: Uri): String = runCatching {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { if (it.moveToFirst()) it.getString(0) else null }
-    }.getOrNull()?.substringBeforeLast('.')?.ifBlank { null } ?: "Sin nombre"
 
     private fun kindOf(type: String, open: () -> InputStream) = when {
         type.startsWith("video/") -> CastItem.VIDEO

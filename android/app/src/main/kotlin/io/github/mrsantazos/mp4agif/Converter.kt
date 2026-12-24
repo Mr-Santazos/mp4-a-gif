@@ -56,7 +56,12 @@ class Converter(private val context: Context, private val extracted: (String) ->
         worker.execute { item.copy.delete() }
     }
 
-    fun start(spec: String): String {
+    fun start(spec: String): String = launch { job, key -> convert(job, key, parse(JSONObject(spec))) }
+
+    /** Un MP4 con esos GIF, uno detrás de otro y cada uno entero. */
+    fun merge(gifs: List<Gif>, width: Int, height: Int): String = launch { job, key -> merge(job, key, gifs, width, height) }
+
+    private fun launch(work: (Job, String) -> Unit): String {
         val id = UUID.randomUUID().toString()
         val job = Job(File(root, id))
         jobs[id] = job
@@ -64,7 +69,7 @@ class Converter(private val context: Context, private val extracted: (String) ->
         BackgroundWork.begin(context, key, context.getString(R.string.converting))
         worker.execute {
             try {
-                if (!job.cancelled) convert(job, key, parse(JSONObject(spec)))
+                if (!job.cancelled) work(job, key)
             } catch (e: Exception) {
                 job.folder.deleteRecursively()
                 if (!job.cancelled) {
@@ -156,9 +161,41 @@ class Converter(private val context: Context, private val extracted: (String) ->
         if (!convertInParts(job, conversion, inputs, output, ::progress)) {
             run(job, "ffmpeg", FfmpegArgs.build(conversion, inputs, output.path), errors) { line -> frame(line)?.let(::progress) }
         }
+        finish(job, output)
+    }
+
+    private fun finish(job: Job, output: File) {
         if (output.length() == 0L) throw IOException("ffmpeg no ha creado nada")
         job.file = output
         job.state = JSONObject().put("status", "ready").put("size", output.length()).toString()
+    }
+
+    /** De uno en uno: con todos en el mismo ffmpeg, la memoria crecería con la lista. */
+    private fun merge(job: Job, key: String, gifs: List<Gif>, width: Int, height: Int) {
+        if (gifs.isEmpty()) throw IOException("no hay nada que unir")
+        Tools.prepare(context)
+        job.folder.mkdirs()
+        val errors = File(job.folder, "errors.txt")
+        val total = gifs.sumOf { FfmpegArgs.gifFrames(it.info) }
+        var before = 0
+        val pieces = gifs.mapIndexed { i, gif ->
+            val piece = File(job.folder, "gif-$i.mp4")
+            run(job, "ffmpeg", FfmpegArgs.gifToVideo(gif.file.path, gif.info, width, height, piece.path), errors) { line ->
+                frame(line)?.let {
+                    val done = (before + it).coerceAtMost(total)
+                    val progress = done.toDouble() / total
+                    job.state = working("convert", done, progress)
+                    BackgroundWork.progress(context, key, progress)
+                }
+            }
+            before += FfmpegArgs.gifFrames(gif.info)
+            piece
+        }
+        val output = File(job.folder, "result.mp4")
+        val list = File(job.folder, "list.txt").apply { writeText(FfmpegArgs.joinList(pieces.map(File::getPath))) }
+        run(job, "ffmpeg", FfmpegArgs.join(list.path, output.path), errors) {}
+        pieces.forEach(File::delete)
+        finish(job, output)
     }
 
     private fun frame(line: String) = line.removePrefix("frame=").takeIf { it != line }?.trim()?.toIntOrNull()

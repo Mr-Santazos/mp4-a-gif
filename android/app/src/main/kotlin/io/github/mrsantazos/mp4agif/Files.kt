@@ -1,5 +1,8 @@
 package io.github.mrsantazos.mp4agif
 
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.webkit.WebResourceResponse
 import java.io.File
 import java.io.InputStream
@@ -12,6 +15,12 @@ fun typeOf(file: File) = when (file.extension) {
     "png" -> "image/png"
     else -> "video/mp4"
 }
+
+/** El nombre de un archivo de otra app, sin la extensión. */
+fun nameOf(resolver: ContentResolver, uri: Uri): String = runCatching {
+    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { if (it.moveToFirst()) it.getString(0) else null }
+}.getOrNull()?.substringBeforeLast('.')?.ifBlank { null } ?: "Sin nombre"
 
 /** Un archivo de la app, para que lo lea la página. */
 fun serve(file: File): WebResourceResponse {

@@ -34,8 +34,8 @@ h1{font:600 24px/1 'Barlow Condensed',Barlow,sans-serif;display:flex;align-items
 h1 svg{width:34px;height:34px;flex:none;margin-right:3px}
 #update{min-height:44px;padding:0 16px;font-variant-numeric:tabular-nums}
 .lead{color:var(--mute);max-width:52ch;margin-bottom:20px}
-.tabs{display:flex;gap:22px;margin:4px 0 14px}
-.tabs button{min-height:48px;padding:0;background:none;border-radius:6px;color:#8b8179;font:600 38px/1 'Barlow Condensed',Barlow,sans-serif}
+.tabs{display:flex;gap:clamp(12px,4.4vw,22px);margin:4px 0 14px}
+.tabs button{min-height:48px;padding:0;background:none;border-radius:6px;color:#8b8179;font:600 clamp(27px,8.6vw,38px)/1 'Barlow Condensed',Barlow,sans-serif}
 .tabs button[aria-selected=true]{color:var(--ink)}
 
 /* botones */
@@ -172,9 +172,9 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
 #res{display:none;gap:20px;margin-top:36px;padding:16px;border-radius:12px;scroll-margin:12px}
 #res>div:last-child{display:grid;gap:10px;align-content:start}
 #res h2{font-size:36px}
-#out,#outv{max-width:100%;max-height:70vh;margin:0 auto;display:block;border-radius:12px}
+#out,#outv,#mout{max-width:100%;max-height:70vh;margin:0 auto;display:block;border-radius:12px}
 #out{background:repeating-conic-gradient(var(--card) 0 25%,var(--bg) 0 50%) 0 0/20px 20px}
-#outv{background:#000}
+#outv,#mout{background:#000}
 #dl{min-height:56px;font-size:18px}
 #rsize{color:var(--ink);font-weight:600}
 
@@ -195,7 +195,7 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
 .pdl .go{min-height:56px;font-size:18px}
 
 /* tele */
-#ptele{max-width:760px}
+#ptele,#pmerge{max-width:760px}
 #ptele .source .two{grid-template-columns:1fr 1fr}
 #tdev,#tnow{display:grid;gap:10px;margin-top:20px;padding:14px;border-radius:12px;background:var(--card)}
 #tdevs{display:grid;gap:6px}
@@ -209,23 +209,31 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
 .keys button{padding:0;min-height:56px}
 .keys .ic{width:26px;height:26px}
 .tpos{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;font-size:15px;color:var(--mute);font-variant-numeric:tabular-nums}
-#thave{display:grid;gap:10px;margin-top:20px}
+#thave,#mhave{display:grid;gap:10px;margin-top:20px}
 #tsaved{display:grid;gap:10px;margin-top:20px;padding:14px;border-radius:12px;background:var(--card)}
 #tsaved .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #tsaved .opt2 select{flex:1;min-width:0;max-width:75%;text-overflow:ellipsis}
 #tname,#task{display:grid;gap:10px}
-#tlist{display:grid;gap:6px}
-#tlist .clip{grid-template-columns:56px minmax(0,1fr) auto;padding:6px}
-#tlist .th{grid-row:1/3;width:56px;height:56px;border-radius:6px;overflow:hidden;background:var(--key);display:grid;place-items:center;color:var(--mute)}
-#tlist .th img{width:100%;height:100%;object-fit:cover;display:block}
-#tlist .open{all:unset;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;align-self:end}
-#tlist .open:focus-visible{outline:3px solid #fff;outline-offset:2px}
-#tlist .warn{font-size:14px;color:var(--bad)}
-#tlist .clip.on .warn{color:#a8231b}
-#tlist .clip small{align-self:start}
-#tlist .bt button{width:36px}
+.items{display:grid;gap:6px}
+.items .clip{grid-template-columns:56px minmax(0,1fr) auto;padding:6px}
+.items .th{grid-row:1/3;width:56px;height:56px;border-radius:6px;overflow:hidden;background:var(--key);display:grid;place-items:center;color:var(--mute)}
+.items .th img{width:100%;height:100%;object-fit:cover;display:block}
+.items .open{all:unset;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;align-self:end}
+.items .open:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.items .warn{font-size:14px;color:var(--bad)}
+.items .clip.on .warn{color:#a8231b}
+.items .clip small{align-self:start}
+.items .bt button{width:36px}
 #ptele .set{padding:0;border:0}
 #ptele .opt2{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600}
+
+/* fusión */
+#mlist .clip{cursor:default}
+#mgo,#mdl{min-height:56px;font-size:18px}
+#mprog{display:grid;gap:4px}
+#mprog>div:last-child{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#mres{display:grid;gap:12px;margin-top:28px;padding:20px 16px;border-radius:12px}
+#mres .two button{padding:0 6px}
 
 /* pie */
 .inst,.foot{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;color:var(--mute);font-size:15px}
@@ -271,6 +279,7 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
     <button role="tab" id="tvideo" aria-controls="pvideo" aria-selected="true">Vídeos</button>
     <button role="tab" id="tphoto" aria-controls="pphoto" aria-selected="false">Fotos</button>
     <button role="tab" id="ttele" aria-controls="ptele" aria-selected="false">Tele</button>
+    <button role="tab" id="tmerge" aria-controls="pmerge" aria-selected="false">Fusión</button>
   </div>
 
   <div id="pphoto" class="hide" role="tabpanel" aria-labelledby="tphoto">
@@ -291,6 +300,8 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
       <input id="fdir" type="text" maxlength="60" autocomplete="off" enterkeyhint="done" aria-describedby="fdirt">
       <p class="sum" id="fdirt"></p></div>
     <label class="chk">Marcar o desmarcar todas<input type="checkbox" id="fall"></label>
+    <button id="fbig" aria-describedby="fbigt"></button>
+    <p class="sum" id="fbigt"></p>
     <label class="chk" id="fsmallw"><span id="fsmallt"></span><input type="checkbox" id="fsmall"></label>
     <div class="photos" id="flist"></div>
     <div class="pdl">
@@ -357,9 +368,36 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
   </section>
   <section id="thave" class="hide">
     <div class="pbar"><span id="tcount"></span><button class="txt" id="tclear">Vaciar lista</button></div>
-    <div id="tlist"></div>
+    <div id="tlist" class="items"></div>
     <label class="opt2">Tiempo de cada foto<select id="tsecs"><option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="300">5 min</option></select></label>
     <label class="chk">Repetir la lista<input type="checkbox" id="trep"></label>
+  </section>
+  </div>
+
+  <div id="pmerge" class="hide" role="tabpanel" aria-labelledby="tmerge">
+  <section class="source">
+    <button id="mpick"><svg class="ic"><use href="#i-add"/></svg>Añadir GIF del móvil</button>
+    <p class="sum" id="mmsg" role="status"></p>
+  </section>
+  <section id="mhave" class="hide">
+    <div class="pbar"><span id="mcount"></span><button class="txt" id="mclear">Vaciar lista</button></div>
+    <div id="mlist" class="items"></div>
+    <p class="sum" id="msum"></p>
+    <button class="go" id="mgo">Crear vídeo MP4</button>
+    <div id="mprog" class="hide">
+      <div class="bar"><i></i></div>
+      <div><span class="sum" id="mpt"></span><button class="txt" id="mcancel">Cancelar</button></div>
+    </div>
+    <p class="hide" id="mfail" role="status"></p>
+  </section>
+  <section id="mres" class="paper hide">
+    <div id="mow" class="fsw"><video id="mout" controls playsinline loop></video><button class="fsx" aria-label="Salir de pantalla completa">✕</button></div>
+    <h2>Tu vídeo MP4 está listo</h2>
+    <p class="sum" id="minfo"></p>
+    <button id="mdl" class="go">Descargar MP4</button>
+    <p class="sum hide" id="mdlmsg" role="status"></p>
+    <button class="hide" id="msee">Ver en la galería</button>
+    <div class="two"><button id="mfs">Pantalla completa</button><button id="mcast"><svg class="ic"><use href="#i-cast"/></svg>Añadir a la tele</button></div>
   </section>
   </div>
 
@@ -398,7 +436,7 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
       <div id="trim" class="trim hide">
         <div class="acts">
           <button id="fsb"><svg class="ic"><use href="#i-full"/></svg>Pantalla completa</button>
-          <button class="go" id="quick"><span><svg class="ic"><use href="#i-fast"/></svg>Conversión rápida</span><small>GIF entero, 60 fps, 0,67×</small></button>
+          <button class="go" id="quick"><span><svg class="ic"><use href="#i-fast"/></svg>Conversión rápida</span><small>GIF entero, 60 fps, 0,72×</small></button>
           <button class="hide" id="orig"><svg class="ic"><use href="#i-save"/></svg>Guardar original</button>
           <button class="hide" id="ocast"><svg class="ic"><use href="#i-cast"/></svg>Añadir a la lista de la tele</button>
         </div>
@@ -668,15 +706,21 @@ function left(s){
   s=s<=55?Math.max(5,Math.ceil(s/5)*5):s<595?Math.round(s/10)*10:Math.round(s/60)*60;
   const h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;
   return[h&&`${h} h`,m&&`${m} min`,r&&`${r} s`].filter(Boolean).join(' ')}
-let pace=[],eta='',etaAt=0;
-function startProgress(){pace=[];eta='';etaAt=0;$('prog').classList.remove('hide');closeResult();$('quick').disabled=true;$('pb').style.width='0';$('pt').textContent='Preparando…'}
+// Recibe lo que se lleva, de 0 a 1, y devuelve lo que queda, o nada si aún no se sabe
+function pacer(){
+  let pace=[],eta='',etaAt=0;
+  return p=>{
+    const now=performance.now();
+    pace.push([now,p]);while(pace.length>2&&now-pace[1][0]>15000)pace.shift();
+    const[t0,p0]=pace[0];
+    if(now-t0>2000&&p>p0&&now-etaAt>1000){eta=' · quedan ~'+(left((1-p)*(now-t0)/(p-p0)/1000));etaAt=now}
+    return eta}}
+let eta=pacer();
+function startProgress(){eta=pacer();$('prog').classList.remove('hide');closeResult();$('quick').disabled=true;$('pb').style.width='0';$('pt').textContent='Preparando…'}
 function progress(done,total){
-  const now=performance.now(),p=done/total;$('pb').style.width=p*100+'%';
+  const p=done/total,rest=eta(p);$('pb').style.width=p*100+'%';
   if(job&&!job.hidden)job.p=p;
-  pace.push([now,p]);while(pace.length>2&&now-pace[1][0]>15000)pace.shift();
-  const[t0,p0]=pace[0];
-  if(now-t0>2000&&p>p0&&now-etaAt>1000){eta=' · quedan ~'+(left((1-p)*(now-t0)/(p-p0)/1000));etaAt=now}
-  $('pt').textContent=p>=1?'Terminando…':`Fotograma ${done} de ${total}${eta}`;
+  $('pt').textContent=p>=1?'Terminando…':`Fotograma ${done} de ${total}${rest}`;
 }
 
 // ---- Cuánto tardará la conversión, antes de empezarla ----
@@ -977,8 +1021,9 @@ $('orig').onclick=async()=>{const c=clips[active];if(!c)return;
 const photosOpen=()=>!$('pphoto').classList.contains('hide');
 const teleOpen=()=>!$('ptele').classList.contains('hide');
 const showTab=tab=>{
-  for(const t of['video','photo','tele']){$('p'+t).classList.toggle('hide',t!==tab);$('t'+t).setAttribute('aria-selected',t===tab)}
+  for(const t of['video','photo','tele','merge']){$('p'+t).classList.toggle('hide',t!==tab);$('t'+t).setAttribute('aria-selected',t===tab)}
   if(tab!=='video'){$('outv').pause();v.pause()}
+  if(tab!=='merge')$('mout').pause();
   if(native){native.castSearch(tab==='tele');if(tab==='tele')followTele()}};
 const fsay=(t,bad)=>{$('fmsg').textContent=t;$('fmsg').className=bad?'warn':'sum'};
 const FHINT='Salen todas las imágenes de la página para que elijas. Si hay que iniciar sesión o ir abriendo álbumes, usa «Abrir la página». Descarga solo fotos tuyas o que tengas permiso para usar.';
@@ -986,6 +1031,9 @@ let photos=[],pstate=null,prev=-1,following=false;
 const off=new Set(),tiles=new Map(); // off: las que se han desmarcado
 const nPhotos=n=>n===1?'1 foto':n+' fotos';
 const shownPhotos=()=>$('fsmall').checked?photos:photos.filter(p=>!p.small);
+// Gran resolución: Full HD o más, en horizontal o en vertical. De las que no se sabe el tamaño, no se marca ninguna
+const BIG=1080;
+const bigPhotos=()=>shownPhotos().filter(p=>Math.min(p.w,p.h)>=BIG);
 const chosenPhotos=()=>shownPhotos().filter(p=>!off.has(p.id));
 function renderPhotos(){
   const list=shownPhotos(),L=$('flist'),small=photos.filter(p=>p.small).length,keep=new Set(list.map(p=>p.id));
@@ -1006,6 +1054,9 @@ function photoTotals(){
   const n=chosenPhotos().length,d=pstate&&pstate.download,run=!!d&&d.running,busyNow=pstate&&pstate.search.status==='searching';
   $('fcount').textContent=`${nPhotos(shownPhotos().length)} · ${n} ${n===1?'marcada':'marcadas'}`;
   const all=$('fall'),total=shownPhotos().length;all.checked=!!n&&n===total;all.indeterminate=n>0&&n<total;
+  const big=bigPhotos().length,wait=!!pstate&&pstate.measuring>0;
+  $('fbig').textContent='Marcar solo las de gran resolución'+(big?` (${big})`:'');$('fbig').disabled=!big||wait||busyNow;
+  $('fbigt').textContent=wait?'Midiendo las fotos…':big?`Las que miden ${BIG} px o más en su lado más corto. Desmarca todas las demás.`:`Ninguna llega a ${BIG} px en su lado más corto.`;
   const sites=[...new Set((n?chosenPhotos():photos).map(p=>p.site))];$('fdir').placeholder=sites.length===1?sites[0]:'';$('fdir').disabled=run;
   $('fdirt').textContent=sites.length>1?'Si lo dejas vacío, se crea una carpeta por cada web.':'Si lo dejas vacío, se usa el nombre de la web.';
   $('fdl').textContent=run?`Descargando ${Math.min(d.done+1,d.total)} de ${d.total}…`:n?'Descargar '+nPhotos(n):'Marca alguna foto';
@@ -1052,11 +1103,12 @@ function searchPhotos(){
   const u=photoLink();if(!u)return;$('furl').blur();forgetPhotos();fsay('Abriendo la página…');native.photosSearch(u);followPhotos()}
 if(native){
   $('tabs').classList.remove('hide');fsay(FHINT);
-  $('tphoto').onclick=()=>showTab('photo');$('tvideo').onclick=()=>showTab('video');$('ttele').onclick=()=>showTab('tele');
+  $('tphoto').onclick=()=>showTab('photo');$('tvideo').onclick=()=>showTab('video');$('ttele').onclick=()=>showTab('tele');$('tmerge').onclick=()=>showTab('merge');
   $('fform').onsubmit=e=>{e.preventDefault();searchPhotos()};
   $('fopen').onclick=()=>{const u=photoLink();if(u)native.photosBrowse(u)};
   $('fstop').onclick=()=>native.photosStop();
   $('fall').onchange=()=>{const on=$('fall').checked;for(const p of shownPhotos())on?off.delete(p.id):off.add(p.id);renderPhotos()};
+  $('fbig').onclick=()=>{const big=new Set(bigPhotos().map(p=>p.id));for(const p of photos)big.has(p.id)?off.delete(p.id):off.add(p.id);renderPhotos()};
   $('fdir').onkeydown=e=>{if(e.key==='Enter')$('fdir').blur()};
   $('fclear').onclick=()=>{native.photosClear();forgetPhotos();fsay(FHINT)};
   $('fsmall').onchange=renderPhotos;
@@ -1205,11 +1257,101 @@ if(native){
   $('rcast').onclick=()=>{if(!result)return;const ok=native.castAdd(result.id,outName()),m=$('dlmsg');m.className=ok?'sum':'warn';m.textContent=ok?'Añadido a la lista de la pestaña «Tele».':'No se ha podido añadir a la lista.'};
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&teleOpen()){native.castSearch(true);followTele()}});
 }
+
+// ---- Fusión: varios GIF en un solo MP4, solo en la app de Android ----
+// La app copia los GIF elegidos (Gifs.kt) y los une (Converter.kt); el orden se lleva aquí
+const MHINT='Elige los GIF que quieras. Se verán enteros, uno detrás de otro, en un solo vídeo.';
+const msay=sayIn('mmsg');
+let gifs=[],merging=null,merged=null,mfollow=false; // merging: la fusión en marcha. merged: {id,name} del vídeo ya creado
+const secs=c=>c<6000?nf(c/100)+' s':clock(c/100);
+// El tamaño lo marca el GIF más grande, sea cual sea el orden. H.264 pide lados pares, y muchos móviles no pasan de 4K
+function mergeSize(){
+  const g=gifs.reduce((a,b)=>b.width*b.height>a.width*a.height?b:a),k=Math.min(1,3840/Math.max(g.width,g.height)),even=x=>Math.max(16,Math.round(x*k/2)*2);
+  return{W:even(g.width),H:even(g.height)}}
+function renderGifs(){
+  const L=$('mlist'),old=new Map([...L.children].map(e=>[e.dataset.id,e])),run=!!merging;
+  $('mhave').classList.toggle('hide',!gifs.length);$('mcount').textContent=gifs.length+' GIF';
+  gifs.forEach((g,i)=>{
+    let e=old.get(g.id);old.delete(g.id);
+    if(!e){
+      e=document.createElement('div');e.className='clip';e.dataset.id=g.id;
+      e.innerHTML='<span class="th"></span><span class="nm"></span><small></small><span class="bt"><button data-a="up">↑</button><button data-a="down">↓</button><button data-a="del">✕</button></span>';
+      const im=document.createElement('img');im.alt='';im.onerror=()=>im.remove();im.src='/gif/'+g.id;e.firstChild.append(im);
+      e.children[1].textContent=g.name;e.children[2].textContent=`${secs(g.centis)} · ${g.width}×${g.height}`;
+      for(const[a,t]of[['up','Subir'],['down','Bajar'],['del','Quitar']])e.querySelector(`[data-a=${a}]`).setAttribute('aria-label',`${t} ${g.name}`)}
+    e.querySelector('[data-a=up]').disabled=run||!i;e.querySelector('[data-a=down]').disabled=run||i===gifs.length-1;e.querySelector('[data-a=del]').disabled=run;
+    if(L.children[i]!==e)L.insertBefore(e,L.children[i]||null)});
+  old.forEach(e=>e.remove());
+  $('mpick').disabled=$('mclear').disabled=run;$('mgo').classList.toggle('hide',run);$('mprog').classList.toggle('hide',!run);
+  if(!gifs.length)return;
+  const{W,H}=mergeSize(),bands=gifs.some(g=>Math.abs(g.width/g.height*H/W-1)>.01);
+  $('msum').innerHTML=`Dura <b>${secs(gifs.reduce((s,g)=>s+g.centis,0))}</b> · <b>${W}×${H}</b> px`+(bands?'. Los GIF con otra proporción llevarán bandas negras.':'');
+}
+// La llama la app al volver de elegir los GIF. Sigue hasta que estén todos copiados
+window.followGifs=async()=>{
+  if(mfollow)return;mfollow=true;
+  try{for(;;){
+    const s=JSON.parse(native.gifsState()),have=new Set(gifs.map(g=>g.id)),fresh=s.items.filter(g=>!have.has(g.id));
+    if(fresh.length){gifs.push(...fresh);renderGifs()}
+    $('mgo').disabled=s.adding>0;
+    if(s.adding)msay(s.adding===1?'Abriendo el GIF…':`Abriendo los GIF… quedan ${s.adding}`);
+    else{
+      if(s.full)msay('No queda espacio en el móvil para añadir más GIF.',true);
+      else if(s.failed)msay(s.failed===1?'Un archivo no se ha podido abrir: no es un GIF o está dañado.':`${s.failed} archivos no se han podido abrir: no son GIF o están dañados.`,true);
+      else msay(gifs.length?'Se unirán en este orden. Usa las flechas para cambiarlo.':MHINT);
+      break}
+    await pause(250)}
+  }finally{mfollow=false}
+};
+function closeMerged(){
+  const o=$('mout');o.pause();if(o.src)URL.revokeObjectURL(o.src);o.removeAttribute('src');o.load();
+  $('mres').classList.add('hide');if(merged)native.convertCancel(merged.id);merged=null}
+async function mergeGifs(){
+  if(merging||!gifs.length)return;
+  const run=merging={cancel:false},{W,H}=mergeSize(),info=`${gifs.length} GIF · ${secs(gifs.reduce((s,g)=>s+g.centis,0))} · ${W}×${H} px`,name=gifs[0].name+(gifs.length>1?'-fusion':'');
+  const bar=$('mprog').querySelector('i'),rest=pacer(),fail=$('mfail');
+  closeMerged();fail.classList.add('hide');bar.style.width='0';$('mpt').textContent='Preparando…';renderGifs();
+  let id=null;
+  try{
+    id=native.gifsMerge(JSON.stringify(gifs.map(g=>g.id)),W,H);let s;
+    for(;;){
+      s=JSON.parse(native.convertState(id));
+      if(run.cancel)return;
+      if(s.status==='error')throw new LinkError(s.error);
+      if(s.status==='ready')break;
+      if(s.kind==='convert'){bar.style.width=s.progress*100+'%';$('mpt').textContent=s.progress>=1?'Terminando…':`Uniendo… ${Math.floor(s.progress*100)} %${rest(s.progress)}`}
+      await pause(300)}
+    let blob=null;if(s.size<1<<30)try{const r=await fetch('/result/'+id);if(r.ok)blob=await r.blob()}catch(e){console.error(e)}
+    if(run.cancel)return;
+    merged={id,name};id=null;
+    $('mow').classList.toggle('hide',!blob);$('mfs').classList.toggle('hide',!blob);if(blob)$('mout').src=URL.createObjectURL(blob);
+    $('minfo').textContent=`${kb(s.size)} · ${info}`+(blob?'':'. Es demasiado grande para verlo aquí, pero puedes descargarlo');
+    $('mdl').textContent='Descargar MP4';$('mdl').className='go';$('mdl').disabled=false;$('mdlmsg').classList.add('hide');seeSaved($('msee'));
+    $('mres').classList.remove('hide');if(!$('pmerge').classList.contains('hide'))glide($('mres'),'start');
+  }catch(e){
+    console.error(e);fail.className='warn';fail.textContent=e instanceof LinkError&&/espacio/.test(e.message)?e.message:'No se ha podido crear el vídeo. Vuelve a intentarlo o quita el último GIF que hayas añadido.';
+  }finally{if(id)native.convertCancel(id);merging=null;renderGifs()}
+}
+if(native){
+  msay(MHINT);
+  $('mpick').onclick=()=>native.gifsPick();$('mgo').onclick=mergeGifs;$('mcancel').onclick=()=>{if(merging)merging.cancel=true};
+  $('mclear').onclick=()=>{for(const g of gifs)native.gifsRemove(g.id);gifs=[];renderGifs();msay(MHINT)};
+  $('mlist').onclick=e=>{const b=e.target.closest('[data-a]');if(!b||merging)return;const a=b.dataset.a,i=gifs.findIndex(g=>g.id===b.closest('.clip').dataset.id),j=a==='up'?i-1:i+1;
+    if(a==='del'){native.gifsRemove(gifs[i].id);gifs.splice(i,1);if(!gifs.length)msay(MHINT)}else if(gifs[j])[gifs[i],gifs[j]]=[gifs[j],gifs[i]];
+    renderGifs()};
+  $('mfs').onclick=()=>enterFs($('mow'));
+  $('mdl').onclick=async()=>{const r=merged,b=$('mdl'),m=$('mdlmsg');if(!r)return;b.disabled=true;b.textContent='Guardando…';seeSaved($('msee'));
+    let copy;try{copy=await followCopy(native.saveResult(r.id,r.name+'.mp4'),p=>{if(merged===r)b.textContent=`Guardando… ${Math.round(p*100)} %`})}catch(e){console.error(e)}
+    if(merged!==r)return;
+    b.disabled=false;b.className=copy?'':'go';b.textContent=copy?'✓ Guardado · Guardar otra copia':'Descargar MP4';seeSaved($('msee'),copy);
+    m.className=copy?'sum':'warn';m.textContent=copy?'Está en la galería, en la carpeta «MP4 a GIF».':'No se ha podido guardar. Comprueba que queda espacio en el móvil.'};
+  $('mcast').onclick=()=>{if(!merged)return;const ok=native.castAdd(merged.id,merged.name),m=$('mdlmsg');m.className=ok?'sum':'warn';m.textContent=ok?'Añadido a la lista de la pestaña «Tele».':'No se ha podido añadir a la lista.'};
+}
 // Botón Atrás del móvil. Devuelve true si ha hecho algo
-window.goBack=()=>{const b=document.querySelector('.fsw.fs .fsx');if(b)b.click();else if(photosOpen()||teleOpen())showTab('video');else return false;return true};
+window.goBack=()=>{const b=document.querySelector('.fsw.fs .fsx');if(b)b.click();else if($('pvideo').classList.contains('hide'))showTab('video');else return false;return true};
 
 // Enlace compartido desde otra app (Android); también lo llama MainActivity si la app ya estaba abierta
-window.takeSharedLink=()=>{const u=native&&native.takeSharedLink();if(!u)return;if(teleOpen()){$('turl').value=u;tsay('Elige si quieres añadir el vídeo o las fotos de ese enlace.');return}if(photosOpen()){$('furl').value=u;searchPhotos();return}if(link){lsay('Espera a que termine el vídeo en curso y vuelve a compartir el enlace.',true);return}$('lurl').value=u;addLink(true)};
+window.takeSharedLink=()=>{const u=native&&native.takeSharedLink();if(!u)return;if(teleOpen()){$('turl').value=u;tsay('Elige si quieres añadir el vídeo o las fotos de ese enlace.');return}if(photosOpen()){$('furl').value=u;searchPhotos();return}showTab('video');if(link){lsay('Espera a que termine el vídeo en curso y vuelve a compartir el enlace.',true);return}$('lurl').value=u;addLink(true)};
 
 // ---- Tamaño de salida, giro y dibujo de cada fotograma ----
 const rot=()=>+$('rotc').dataset.r||0;
@@ -1538,11 +1680,11 @@ async function convertNative(){
 }
 const convert=()=>canNative()?convertNative():$('fmt').value==='mp4'?convertMp4():convertImg();
 const glide=(el,block)=>el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block});
-// Conversión rápida: el vídeo entero a GIF, a 60 fps y 0,67×, con tramado y en bucle. El zoom, el giro y el ancho se respetan
+// Conversión rápida: el vídeo entero a GIF, a 60 fps y 0,72×, con tramado y en bucle. El zoom, el giro y el ancho se respetan
 $('quick').onclick=()=>{
   if(busy||!ready)return;
   for(const c of clips){c.a=0;c.b=c.dur}
-  ts.value=0;te.value=te.max;fps.value=60;$('sp').value='0,67';$('dith').checked=$('loop').checked=true;
+  ts.value=0;te.value=te.max;fps.value=60;$('sp').value='0,72';$('dith').checked=$('loop').checked=true;
   $('fmt').value='gif';$('fmt').dispatchEvent(new Event('input'));
   if(go.disabled)return;
   convert();glide($('run'),'center')};
@@ -1601,7 +1743,7 @@ go.onclick=convert;
 $('cancel').onclick=()=>{cancel=true;$('prog').classList.add('hide')};
 $('again').onclick=()=>{$('outv').pause();glide($('stage'),'start')};
 // al cambiar de aplicación, el resultado no se queda sonando
-document.addEventListener('visibilitychange',()=>{if(document.hidden)$('outv').pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){$('outv').pause();$('mout').pause()}});
 $('dl').onclick=async()=>{
   const r=result;if(!r)return;const m=$('dlmsg'),b=$('dl'),bar=$('dlbar'),filename=outName()+'.'+r.ext;
   const say=(t,bad)=>{m.textContent=t;m.className=bad?'warn':'sum'};
