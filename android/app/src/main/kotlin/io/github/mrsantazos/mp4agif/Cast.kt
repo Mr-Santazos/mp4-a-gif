@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.media.ThumbnailUtils
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.provider.OpenableColumns
 import android.system.Os
 import android.util.Log
@@ -33,6 +34,8 @@ object Cast {
     private lateinit var context: Context
     private lateinit var preparer: CastPreparer
     private lateinit var devices: CastDevices
+    private val dlna = DlnaSearch()
+    private var multicast: WifiManager.MulticastLock? = null
     /** Los archivos que ha traído la app; los del móvil se leen de donde están. */
     private lateinit var folder: File
     private lateinit var thumbs: File
@@ -181,11 +184,30 @@ object Cast {
 
     // ---- la reproducción ----
 
-    fun search(on: Boolean) = if (on) devices.start() else devices.stop()
+    @Synchronized fun search(on: Boolean) {
+        if (on) {
+            devices.start()
+            dlna.start()
+            // sin esto, algunos móviles no dejan pasar las respuestas de la red
+            if (multicast == null) multicast = context.getSystemService(WifiManager::class.java).createMulticastLock("mp4agif:buscar").apply { acquire() }
+        } else {
+            devices.stop()
+            dlna.stop()
+            multicast?.release()
+            multicast = null
+        }
+    }
+
+    /** Las teles encontradas. Si una tiene Google Cast y DLNA, solo sale una vez: con Google Cast. */
+    private fun found(): List<CastDevice> {
+        val cast = devices.list()
+        val hosts = cast.map { it.host }.toSet()
+        return cast + dlna.list().filter { it.host !in hosts }.sortedBy { it.name.lowercase() }
+    }
 
     /** device e item: vacíos para usar la última tele y empezar por el principio. */
     fun play(device: String, item: String): Boolean {
-        val on = devices.list().firstOrNull { it.id == device } ?: lastDevice?.takeIf { it.id == device || device.isEmpty() } ?: return false
+        val on = found().firstOrNull { it.id == device } ?: lastDevice?.takeIf { it.id == device || device.isEmpty() } ?: return false
         lastDevice = on
         player.play(on, item.ifEmpty { null })
         // después: si arrancara antes, vería que no hay nada en la tele y se pararía
@@ -211,8 +233,8 @@ object Cast {
 
     fun state(): String {
         val s = player.state()
-        fun device(d: CastDevice) = JSONObject().put("id", d.id).put("name", d.name).put("model", d.model)
-        val found = devices.list()
+        fun device(d: CastDevice) = JSONObject().put("id", d.id).put("name", d.name).put("model", d.model).put("dlna", d.dlna != null)
+        val found = found()
         return JSONObject().put("phase", s.phase.name.lowercase()).put("revision", s.revision)
             .put("item", s.item?.id ?: JSONObject.NULL).put("index", s.index).put("total", s.total)
             .put("time", s.time).put("duration", s.duration ?: JSONObject.NULL).put("volume", s.volume ?: JSONObject.NULL)
@@ -269,7 +291,8 @@ object Cast {
             }
             val json = JSONObject().put("items", JSONArray(items)).put("seconds", player.seconds).put("repeat", player.repeat)
             lastDevice?.let {
-                json.put("device", JSONObject().put("id", it.id).put("name", it.name).put("model", it.model).put("host", it.host).put("port", it.port))
+                json.put("device", JSONObject().put("id", it.id).put("name", it.name).put("model", it.model).put("host", it.host).put("port", it.port)
+                    .put("transport", it.dlna?.transport).put("volume", it.dlna?.volume))
             }
             val part = File(folder, "list.part")
             part.writeText(json.toString())
@@ -290,7 +313,8 @@ object Cast {
                 player.seconds = json.getInt("seconds")
                 player.repeat = json.getBoolean("repeat")
                 lastDevice = json.optJSONObject("device")?.let {
-                    CastDevice(it.getString("id"), it.getString("name"), it.getString("model"), it.getString("host"), it.getInt("port"))
+                    CastDevice(it.getString("id"), it.getString("name"), it.getString("model"), it.getString("host"), it.getInt("port"),
+                        if (it.has("transport")) DlnaUrls(it.getString("transport"), if (it.has("volume")) it.getString("volume") else null) else null)
                 }
             }
         } catch (e: Exception) {

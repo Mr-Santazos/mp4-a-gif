@@ -54,7 +54,7 @@ class MediaServer : Closeable {
         }
     }
 
-    /** Pone algo a disposición de la tele y devuelve su dirección, sin el servidor. */
+    /** Pone algo a disposición de la tele y devuelve su dirección, sin el servidor. Delante se le puede poner un número. */
     fun share(name: String, content: Content, type: String): String {
         entries[name] = Entry(content, type)
         return "/$key/$name"
@@ -73,7 +73,7 @@ class MediaServer : Closeable {
                 val lines = head(BufferedInputStream(it.getInputStream()))
                 val (method, path) = lines.first().split(' ').also { parts -> if (parts.size < 3) throw IOException("petición") }
                 val range = lines.drop(1).firstOrNull { line -> line.startsWith("range:", ignoreCase = true) }?.substringAfter(':')?.trim()
-                answer(it.getOutputStream(), method, path.substringBefore('?'), range)
+                answer(it.getOutputStream(), method, path.substringBefore('?').replaceFirst(Regex("^/\\d+(?=/)"), ""), range)
             }
         } catch (_: Exception) {
             // la tele corta a menudo, por ejemplo al saltar a otro punto del vídeo
@@ -110,7 +110,10 @@ class MediaServer : Closeable {
         if (part != null && part.isEmpty()) return head("416 Range Not Satisfiable", "Content-Range: bytes */$total", "Content-Length: 0")
         val from = part?.first ?: 0
         val size = part?.let { it.last - it.first + 1 } ?: total
-        val headers = arrayOf("Content-Type: ${entry.type}", "Content-Length: $size", "Accept-Ranges: bytes", "Cache-Control: no-store")
+        val headers = arrayOf("Content-Type: ${entry.type}", "Content-Length: $size", "Accept-Ranges: bytes", "Cache-Control: no-store",
+            // para las teles con DLNA
+            "contentFeatures.dlna.org: ${DlnaConnection.features(entry.type)}",
+            "transferMode.dlna.org: ${if (entry.type.startsWith("image/")) "Interactive" else "Streaming"}")
         if (method == "HEAD") return if (part == null) head("200 OK", *headers) else head("206 Partial Content", *headers, "Content-Range: bytes $from-${part.last}/$total")
         entry.content.open(from).use { input ->
             if (part == null) head("200 OK", *headers) else head("206 Partial Content", *headers, "Content-Range: bytes $from-${part.last}/$total")
