@@ -19,6 +19,8 @@ class FakeDlna : AutoCloseable {
     @Volatile var state = "NO_MEDIA_PRESENT"
     @Volatile var time = 0
     @Volatile var volume = 20
+    /** Pone este volumen ella sola cada vez que empieza algo. */
+    @Volatile var ownVolume: Int? = null
     private var url = ""
 
     private val server = ServerSocket(0)
@@ -88,6 +90,7 @@ class FakeDlna : AutoCloseable {
                     if (reply.body in rejects) return refuse(714)
                     shown += reply.body
                     time = 1
+                    ownVolume?.let { volume = it }
                 }
                 state = "PLAYING"
             }

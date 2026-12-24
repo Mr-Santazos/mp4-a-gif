@@ -252,6 +252,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun castMove(id: String, by: Int) = Cast.player.move(id, by)
         @JavascriptInterface fun castRemove(id: String) = Cast.remove(id)
         @JavascriptInterface fun castClear() = Cast.clear()
+        /** Devuelve el motivo si no se ha podido, o nada. */
+        @JavascriptInterface fun castSaveList(name: String) = Cast.saveList(name).orEmpty()
+        @JavascriptInterface fun castOpenList(id: String) = Cast.openList(id)
+        @JavascriptInterface fun castDeleteList(id: String) = Cast.deleteList(id)
         @JavascriptInterface fun castOptions(seconds: Int, repeat: Boolean) = Cast.options(seconds, repeat)
         @JavascriptInterface fun takeSharedLink(): String? = sharedLink.getAndSet(null)
         @JavascriptInterface fun saveOriginal(id: String, name: String) = copy(extractor.file(id), name)

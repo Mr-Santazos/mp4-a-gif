@@ -159,7 +159,7 @@ class CastPreparer(private val context: Context, private val folder: File) {
         run(job, "ffmpeg", FfmpegArgs.animationForTv(input.path, once.path)) { line -> number(line, "frame=")?.let { frames = it.toInt() } }
         // un GIF de una sola imagen es una foto
         if (frames < 4) return image(job.item, true, file)
-        // las vueltas enteras que hagan falta para que esté en la tele el tiempo de una foto
+        // las vueltas enteras que hagan falta para que dure por lo menos ese tiempo
         val times = ceil(seconds * FfmpegArgs.TV_FPS / frames.toDouble()).toInt().coerceIn(1, MAX_LOOPS)
         if (times == 1) return Triple(MediaServer.FileContent(once), "video/mp4", true)
         val all = file("mp4")

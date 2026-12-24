@@ -6,6 +6,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Las direcciones de una tele con DLNA: para reproducir y, si deja, para el volumen. */
@@ -22,6 +23,8 @@ class DlnaConnection(private val urls: DlnaUrls, private val listener: TvLink.Li
     private val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "dlna").apply { isDaemon = true } }
     @Volatile private var closed = false
     @Volatile private var loads = 0
+    /** El último volumen pedido: se repite con cada cosa nueva, porque algunas teles lo cambian solas. */
+    @Volatile private var level: Double? = null
 
     @Volatile override var localAddress = ""
         private set
@@ -47,7 +50,7 @@ class DlnaConnection(private val urls: DlnaUrls, private val listener: TvLink.Li
         localAddress = answer.localAddress
         if (closed) return
         worker.scheduleWithFixedDelay({ guarded(::poll) }, 1, 1, TimeUnit.SECONDS)
-        run { readVolume() }
+        run { currentVolume()?.let { listener.onVolume(this, it) } }
         listener.onReady(this)
     }
 
@@ -68,8 +71,10 @@ class DlnaConnection(private val urls: DlnaUrls, private val listener: TvLink.Li
         while (!closed && mine == loads) {
             try {
                 if (!set) transport("SetAVTransportURI", "CurrentURI" to new.url, "CurrentURIMetaData" to describe(new))
+                if (!set) sendVolume() // antes de que suene
                 set = true
                 transport("Play", "Speed" to "1")
+                sendVolume()
                 break
             } catch (e: Refused) {
                 // la primera vez, la tele pregunta en su pantalla si se fía del móvil; y tras cada cosa nueva tarda un poco en poder empezar
@@ -102,8 +107,16 @@ class DlnaConnection(private val urls: DlnaUrls, private val listener: TvLink.Li
     }
     override fun askState() = Unit // ya se pregunta cada segundo
 
-    override fun volume(level: Double) = run {
-        val url = urls.volume ?: return@run
+    override fun volume(level: Double) {
+        this.level = level
+        run(::sendVolume)
+    }
+
+    private fun sendVolume() {
+        val url = urls.volume ?: return
+        val level = level ?: return
+        // solo si hace falta: muchas teles enseñan el volumen en la pantalla cada vez que se les cambia
+        if (currentVolume()?.let { abs(it - level) < 0.006 } == true) return
         ignored { call(url, RENDERING, "SetVolume", "Channel" to "Master", "DesiredVolume" to "${(level * 100).roundToInt().coerceIn(0, 100)}") }
     }
 
@@ -156,19 +169,24 @@ class DlnaConnection(private val urls: DlnaUrls, private val listener: TvLink.Li
         timeAt = System.nanoTime()
     }
 
-    private fun readVolume() {
-        val url = urls.volume ?: return
-        ignored {
-            call(url, RENDERING, "GetVolume", "Channel" to "Master").text("CurrentVolume")?.toDoubleOrNull()?.let { listener.onVolume(this, (it / 100).coerceIn(0.0, 1.0)) }
+    private fun currentVolume(): Double? {
+        val url = urls.volume ?: return null
+        return try {
+            call(url, RENDERING, "GetVolume", "Channel" to "Master").text("CurrentVolume")?.toDoubleOrNull()?.let { (it / 100).coerceIn(0.0, 1.0) }
+        } catch (_: IOException) {
+            null
         }
     }
 
     private fun poll() {
         val current = media ?: return
+        // antes que el estado: así se sabe que aún no había terminado cuando tenía ese volumen
+        val volume = currentVolume()
         val info = transport("GetTransportInfo")
         silent = 0
-        if (isImage(current)) return
         val state = info.text("CurrentTransportState").orEmpty()
+        if (volume != null && (isImage(current) || state == "PLAYING" || state == "PAUSED_PLAYBACK")) listener.onVolume(this, volume)
+        if (isImage(current)) return
         val broken = info.text("CurrentTransportStatus") == "ERROR_OCCURRED"
         when (state) {
             "PLAYING", "PAUSED_PLAYBACK" -> {

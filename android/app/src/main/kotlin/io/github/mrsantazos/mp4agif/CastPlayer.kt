@@ -4,6 +4,7 @@ import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 /** Una tele de la red. dlna: solo en las que no se manejan con Google Cast. */
 data class CastDevice(val id: String, val name: String, val model: String, val host: String, val port: Int, val dlna: DlnaUrls? = null)
@@ -30,7 +31,7 @@ class CastPlayer(private val source: Source) {
     interface Source {
         /**
          * Deja algo listo para la tele y avisa con done, desde cualquier hilo.
-         * urgent: hace falta ya. convert: la tele no ha podido con el original.
+         * seconds: cuánto tiene que durar por lo menos un GIF, a base de vueltas enteras. urgent: hace falta ya. convert: la tele no ha podido con el original.
          */
         fun prepare(item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, done: (Result<CastReady>) -> Unit)
         /** Ya no hace falta nada de lo que se estuviera preparando. */
@@ -57,6 +58,8 @@ class CastPlayer(private val source: Source) {
     /** Se ha llegado a conectar con esta tele desde que se le dio a reproducir. */
     private var reached = false
     private var current: CastItem? = null
+    /** Lo que hay en la tele es una imagen fija: no termina sola. */
+    private var still = false
     /** Cambia con cada cosa que se manda, para no hacer caso de lo que llegue tarde. */
     private var turn = 0
     /** La dirección de lo último que se ha mandado. */
@@ -68,7 +71,14 @@ class CastPlayer(private val source: Source) {
     private var time = 0.0
     private var timeAt = 0L
     private var duration: Double? = null
-    private var volume: Double? = null
+    /** El volumen que tiene que tener la tele: el de por defecto, o el que se haya puesto a mano. */
+    private var volume = DEFAULT_VOLUME
+    /** La tele deja cambiar el volumen. */
+    private var hasVolume = false
+    private var volumeAt = 0L
+    private var volumeFixes = 0
+    /** Cuándo empezó a verse lo que hay en la tele. */
+    private var shownAt = 0L
     private var timer: ScheduledFuture<*>? = null
     private var poll: ScheduledFuture<*>? = null
     private val clock = Executors.newSingleThreadScheduledExecutor { Thread(it, "cast-clock").apply { isDaemon = true } }
@@ -79,25 +89,25 @@ class CastPlayer(private val source: Source) {
         @Synchronized get
         @Synchronized set(value) {
             field = value.coerceIn(1, 3600)
-            if (phase == Phase.PLAYING && current?.kind == CastItem.IMAGE) startTimer()
+            if (phase == Phase.PLAYING && still) startTimer()
         }
     var repeat = false
         @Synchronized get
         @Synchronized set(value) {
             field = value
-            if (phase == Phase.PLAYING && current?.kind == CastItem.IMAGE) startTimer()
+            if (phase == Phase.PLAYING && still) startTimer()
         }
 
     @Synchronized fun list(): List<CastItem> = items.toList()
 
     @Synchronized fun state() = State(
-        phase, device, current, items.indexOf(current), items.size, position(), duration, volume, message, revision
+        phase, device, current, items.indexOf(current), items.size, position(), duration, volume.takeIf { hasVolume }, message, revision
     )
 
     @Synchronized fun add(new: List<CastItem>) {
         items += new
         // si lo último de la lista era una foto, se había quedado fija
-        if (phase == Phase.PLAYING && current?.kind == CastItem.IMAGE && timer == null) startTimer()
+        if (phase == Phase.PLAYING && still && timer == null) startTimer()
         listChanged()
     }
 
@@ -136,12 +146,28 @@ class CastPlayer(private val source: Source) {
         listChanged()
     }
 
+    /** Cambia la lista por otra. Si la tele está en marcha, sigue con la nueva desde el principio. */
+    @Synchronized fun open(new: List<CastItem>) {
+        items.clear()
+        converted.clear()
+        items += new
+        failures = 0
+        message = null
+        when {
+            phase == Phase.OFF -> Unit
+            items.isEmpty() -> stop()
+            ready -> start(items.first())
+            else -> { current = items.first(); hold(0.0) }
+        }
+        listChanged()
+    }
+
     @Synchronized fun move(id: String, by: Int) {
         val from = items.indexOfFirst { it.id == id }
         val to = from + by
         if (from < 0 || to !in items.indices) return
         items.add(to, items.removeAt(from))
-        if (phase == Phase.PLAYING && current?.kind == CastItem.IMAGE) startTimer()
+        if (phase == Phase.PLAYING && still) startTimer()
         listChanged()
     }
 
@@ -158,7 +184,8 @@ class CastPlayer(private val source: Source) {
             return source.changed()
         }
         if (phase != Phase.OFF) stop()
-        volume = null
+        volume = DEFAULT_VOLUME
+        hasVolume = false
         reached = false
         device = on
         current = item
@@ -172,7 +199,7 @@ class CastPlayer(private val source: Source) {
     @Synchronized fun pause() {
         if (phase != Phase.PLAYING && phase != Phase.BUFFERING) return
         // una foto no se pausa en la tele: basta con no pasar a la siguiente
-        if (current?.kind == CastItem.IMAGE) {
+        if (still) {
             stopTimer()
         } else {
             connection?.pause()
@@ -186,12 +213,12 @@ class CastPlayer(private val source: Source) {
         if (phase != Phase.PAUSED) return
         phase = Phase.PLAYING
         hold(time)
-        if (current?.kind == CastItem.IMAGE) startTimer() else connection?.play()
+        if (still) startTimer() else connection?.play()
         source.changed()
     }
 
     @Synchronized fun seek(to: Double) {
-        if (current?.kind == CastItem.IMAGE || phase != Phase.PLAYING && phase != Phase.PAUSED && phase != Phase.BUFFERING) return
+        if (still || phase != Phase.PLAYING && phase != Phase.PAUSED && phase != Phase.BUFFERING) return
         connection?.seek(to)
         hold(to)
         source.changed()
@@ -199,7 +226,37 @@ class CastPlayer(private val source: Source) {
 
     @Synchronized fun setVolume(level: Double) {
         volume = level.coerceIn(0.0, 1.0)
-        connection?.volume(level)
+        volumeFixes = 0
+        applyVolume()
+    }
+
+    private fun applyVolume() {
+        volumeAt = System.nanoTime()
+        connection?.volume(volume)
+    }
+
+    /**
+     * La tele dice qué volumen tiene. Si no es el que toca, puede que alguien haya usado el mando, y entonces se respeta;
+     * o que lo haya cambiado ella sola, como hacen algunas al pasar de una cosa a otra, y entonces se vuelve a poner.
+     */
+    private fun volumeIs(level: Double) {
+        hasVolume = true
+        val change = level - volume
+        if (abs(change) < 0.006) {
+            volumeFixes = 0
+            return
+        }
+        val now = System.nanoTime()
+        if (now - volumeAt < VOLUME_DELAY) return // aún no ha hecho caso de lo último
+        val settled = (phase == Phase.PLAYING || phase == Phase.PAUSED) && now - shownAt > VOLUME_SETTLE
+        val byHand = if (settled) change < VOLUME_JUMP else ready && abs(change) < VOLUME_STEP
+        // si no hace caso, tampoco se insiste para siempre
+        if (byHand || volumeFixes >= MAX_VOLUME_FIXES) {
+            volume = level
+        } else {
+            volumeFixes++
+            applyVolume()
+        }
     }
 
     /** Deja la tele libre. why: el motivo, si no lo ha pedido la persona. */
@@ -269,25 +326,33 @@ class CastPlayer(private val source: Source) {
         val mine = ++turn
         stopTimer()
         current = item
+        still = item.kind == CastItem.IMAGE
         phase = Phase.PREPARING
         duration = null
         hold(at)
         source.changed()
         if (item.pending) return failed("Todavía se está descargando.")
-        source.prepare(item, to, seconds, urgent = true, convert = item.id in converted) { result ->
+        source.prepare(item, to, loopsFor(item), urgent = true, convert = item.id in converted) { result ->
             synchronized(this) {
                 if (turn != mine) return@prepare
                 val media = result.getOrElse { return@prepare failed((it as? IOException)?.message ?: "No se ha podido abrir.") }
                 val link = connection ?: return@prepare
                 phase = Phase.LOADING
+                still = media.type.startsWith("image/") // también un GIF de una sola imagen
                 source.changed()
                 // con el número, la dirección cambia aunque se repita: así se distingue de la vez anterior
-sent = "http://${link.localAddress}:${source.port}${media.path.replaceFirst("/", "/$mine/")}"
+                sent = "http://${link.localAddress}:${source.port}${media.path.replaceFirst("/", "/$mine/")}"
                 link.load(Media(sent, media.type, item.title.takeIf { item.kind == CastItem.VIDEO }), at)
                 later(LOAD_SECONDS) { if (turn == mine && phase == Phase.LOADING) rejected() }
             }
         }
     }
+
+    /**
+     * Un GIF se ve entero una vez, dure lo que dure. Solo da más vueltas si es tan corto que a la tele no le da tiempo a
+     * enseñarlo, o si se va a quedar en la tele, para que no se note tanto el corte al volver a mandarlo.
+     */
+    private fun loopsFor(item: CastItem) = if (items.size == 1 || item === items.last() && !repeat) STAYING_GIF else SHORTEST_GIF
 
     /** La tele no puede con el archivo: si es un vídeo, se convierte y se vuelve a probar. */
     private fun rejected() {
@@ -339,18 +404,19 @@ sent = "http://${link.localAddress}:${source.port}${media.path.replaceFirst("/",
     }
 
     private fun position(): Double =
-        if (phase != Phase.PLAYING || current?.kind == CastItem.IMAGE) time
+        if (phase != Phase.PLAYING || still) time
         else (time + (System.nanoTime() - timeAt) / 1e9).coerceAtMost(duration ?: Double.MAX_VALUE)
 
     private fun shown() {
         failures = 0
         retries = 0
+        shownAt = System.nanoTime()
         val index = items.indexOf(current)
         val next = items.getOrNull(index + 1) ?: items.firstOrNull().takeIf { repeat }
         // se adelanta lo siguiente, para que no haya esperas entre uno y otro
         val to = device
         if (next != null && next !== current && !next.pending && to != null) {
-            source.prepare(next, to, seconds, urgent = false, convert = next.id in converted) {}
+            source.prepare(next, to, loopsFor(next), urgent = false, convert = next.id in converted) {}
         }
     }
 
@@ -360,6 +426,7 @@ sent = "http://${link.localAddress}:${source.port}${media.path.replaceFirst("/",
         override fun onReady(link: TvLink) = mine(link) {
             ready = true
             reached = true
+            applyVolume()
             poll?.cancel(false)
             poll = clock.scheduleWithFixedDelay({ link.askState() }, POLL_SECONDS, POLL_SECONDS, TimeUnit.SECONDS)
             val item = current?.takeIf { it in items } ?: items.firstOrNull()
@@ -370,7 +437,7 @@ sent = "http://${link.localAddress}:${source.port}${media.path.replaceFirst("/",
             if (url != sent) return@mine
             if (phase == Phase.PREPARING || phase == Phase.CONNECTING || phase == Phase.OFF) return@mine // aún habla de lo anterior
             if (state.player == "IDLE" && state.idleReason == "ERROR") return@mine rejected()
-            if (current?.kind == CastItem.IMAGE) {
+            if (still) {
                 if (phase != Phase.LOADING) return@mine
                 phase = Phase.PLAYING
                 startTimer()
@@ -400,7 +467,7 @@ sent = "http://${link.localAddress}:${source.port}${media.path.replaceFirst("/",
         override fun onDenied(link: TvLink) = mine(link) { stop(DENIED) }
 
         override fun onVolume(link: TvLink, level: Double) = mine(link) {
-            volume = level
+            volumeIs(level)
         }
 
         override fun onClosed(link: TvLink, taken: Boolean) = mine(link) {
@@ -414,6 +481,15 @@ sent = "http://${link.localAddress}:${source.port}${media.path.replaceFirst("/",
         const val LOAD_SECONDS = 40L
         const val RETRY_SECONDS = 2L
         const val MAX_RETRIES = 3
+        const val SHORTEST_GIF = 3
+        const val STAYING_GIF = 60
+        const val DEFAULT_VOLUME = 0.05
+        const val VOLUME_DELAY = 1_500_000_000L
+        const val VOLUME_SETTLE = 4_000_000_000L
+        /** Con el mando no se sube tanto de una vez. */
+        const val VOLUME_JUMP = 0.25
+        const val VOLUME_STEP = 0.035
+        const val MAX_VOLUME_FIXES = 10
         const val UNREACHABLE = "No se ha podido conectar con la tele. Comprueba que está encendida y en el mismo wifi que el móvil."
         const val DENIED = "La tele no ha dado permiso al móvil. Vuelve a intentarlo y acéptalo en su pantalla. Si no pregunta, búscalo en los ajustes de la tele, en la conexión de dispositivos externos."
         const val LOST = "Se ha perdido la conexión con la tele."

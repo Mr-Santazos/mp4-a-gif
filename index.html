@@ -210,6 +210,10 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
 .keys .ic{width:26px;height:26px}
 .tpos{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;font-size:15px;color:var(--mute);font-variant-numeric:tabular-nums}
 #thave{display:grid;gap:10px;margin-top:20px}
+#tsaved{display:grid;gap:10px;margin-top:20px;padding:14px;border-radius:12px;background:var(--card)}
+#tsaved .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#tsaved .opt2 select{flex:1;min-width:0;max-width:75%;text-overflow:ellipsis}
+#tname,#task{display:grid;gap:10px}
 #tlist{display:grid;gap:6px}
 #tlist .clip{grid-template-columns:56px minmax(0,1fr) auto;padding:6px}
 #tlist .th{grid-row:1/3;width:56px;height:56px;border-radius:6px;overflow:hidden;background:var(--key);display:grid;place-items:center;color:var(--mute)}
@@ -338,10 +342,23 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
     <p class="warn" id="tfail" role="status"></p>
     <button class="go" id="tplay" disabled><svg class="ic"><use href="#i-cast"/></svg><span id="tplayt"></span></button>
   </section>
+  <section id="tsaved" class="hide" aria-label="Listas guardadas">
+    <label class="opt2">Lista<select id="tsel"></select></label>
+    <div class="two" id="tsbt"><button id="tsave">Guardar lista</button><button id="tdel">Borrar lista</button></div>
+    <form id="tname" class="hide" novalidate>
+      <div class="field"><input id="tnamei" type="text" maxlength="60" enterkeyhint="done" autocomplete="off" placeholder="Nombre de la lista" aria-label="Nombre de la lista"></div>
+      <div class="two"><button class="go" id="tnameok">Guardar</button><button type="button" id="tnameno">Cancelar</button></div>
+    </form>
+    <div id="task" class="hide">
+      <p id="taskt" role="alert"></p>
+      <div class="two"><button class="go" id="taskok"></button><button id="taskno">Cancelar</button></div>
+    </div>
+    <p class="sum hide" id="tsmsg" role="status"></p>
+  </section>
   <section id="thave" class="hide">
     <div class="pbar"><span id="tcount"></span><button class="txt" id="tclear">Vaciar lista</button></div>
     <div id="tlist"></div>
-    <label class="opt2">Tiempo de cada foto o GIF<select id="tsecs"><option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="300">5 min</option></select></label>
+    <label class="opt2">Tiempo de cada foto<select id="tsecs"><option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="300">5 min</option></select></label>
     <label class="chk">Repetir la lista<input type="checkbox" id="trep"></label>
   </section>
   </div>
@@ -1109,6 +1126,7 @@ function renderTele(){
     if(![...$('tsecs').options].some(o=>+o.value===s.seconds))$('tsecs').add(new Option(s.seconds+' s',s.seconds));
     $('tsecs').value=s.seconds}
   $('trep').checked=s.repeat;
+  renderSaved();
   if(!on)return;
   const it=titems.find(t=>t.id===s.item),video=!!it&&it.kind==='video',prep=s.preparing&&s.preparing.id===s.item?s.preparing.progress:null,p=s.phase;
   $('tstate').textContent=p==='connecting'?`Conectando con ${s.device.name}…`:p==='preparing'?(prep===null?'Preparándolo para la tele…':`Convirtiendo el vídeo para que la tele lo admita… ${Math.round(prep*100)} %`)
@@ -1121,6 +1139,25 @@ function renderTele(){
   $('tvolw').classList.toggle('hide',s.volume===null);
   if(s.volume!==null&&Date.now()-tvolAt>2000){$('tvol').value=s.volume;$('tvolt').textContent=Math.round(s.volume*100)+' %';paintSl($('tvol'))}
 }
+// Las listas guardadas: el desplegable abre, y antes avisa si se va a perder la que hay
+const tssay=sayIn('tsmsg');let task=null;
+function renderSaved(){
+  const s=tele,E=$('tsel'),open=s.lists.find(l=>l.id===s.opened);
+  $('tsaved').classList.toggle('hide',!titems.length&&!s.lists.length);
+  const first=open?null:titems.length?'Sin guardar':'Elige una lista',key=JSON.stringify([s.lists,s.opened,s.unsaved,first]);
+  if(E.dataset.key!==key&&document.activeElement!==E){E.dataset.key=key;E.textContent='';
+    if(first)E.add(new Option(first,''));
+    for(const l of s.lists)E.add(new Option(`${l.name} (${l.count})${l===open&&s.unsaved?' · con cambios':''}`,l.id));
+    E.value=open?open.id:''}
+  E.disabled=!s.lists.length;
+  const naming=!$('tname').classList.contains('hide');
+  $('tsbt').classList.toggle('hide',naming||!!task);$('tsave').disabled=!titems.length||!!open&&!s.unsaved;$('tdel').disabled=!open;
+  $('tsave').textContent=open?(s.unsaved?'Guardar cambios':'Guardada'):'Guardar lista';
+  if(naming){const n=$('tnamei').value.trim().toLowerCase();$('tnameok').textContent=s.lists.some(l=>l.name.toLowerCase()===n)?'Sustituir':'Guardar'}
+}
+function askTele(text,ok,run){task=run;$('taskt').textContent=text;$('taskok').textContent=ok;$('task').classList.remove('hide');$('tname').classList.add('hide');tssay('');renderSaved()}
+function endAsk(){task=null;$('task').classList.add('hide');$('tname').classList.add('hide');$('tsel').dataset.key='';renderSaved()}
+function openSaved(l){const ok=native.castOpenList(l.id);endAsk();refreshTele();tssay(ok?`«${l.name}» abierta.`:'No se ha podido abrir.',!ok)}
 function refreshTele(){
   const was=tele&&tele.item+tele.phase;tele=JSON.parse(native.castState());
   if(tele.revision!==trev){trev=tele.revision;titems=JSON.parse(native.castList());renderTeleList()}
@@ -1148,6 +1185,16 @@ if(native){
   $('tpause').onclick=()=>{native.castControl(tele.phase==='paused'?'resume':'pause');refreshTele()};
   $('tprev').onclick=()=>{native.castControl('previous');refreshTele()};$('tnext').onclick=()=>{native.castControl('next');refreshTele()};
   $('tstop').onclick=()=>{native.castControl('stop');refreshTele()};
+  $('tsel').onchange=()=>{const l=tele.lists.find(l=>l.id===$('tsel').value);$('tsel').blur();refreshTele();if(!l||l.id===tele.opened)return endAsk();
+    if(!tele.unsaved)return openSaved(l);
+    const now=tele.lists.find(x=>x.id===tele.opened);
+    askTele((now?`Los cambios de «${now.name}» no están guardados.`:'La lista que tienes puesta no está guardada.')+` Si abres «${l.name}», se pierde${now?'n':''}.`,'Abrir igualmente',()=>openSaved(l));
+    $('tsel').dataset.key='';renderSaved()};
+  $('tsave').onclick=()=>{const l=tele.lists.find(l=>l.id===tele.opened);$('tnamei').value=l?l.name:'';$('tname').classList.remove('hide');tssay('');renderSaved();$('tnamei').focus()};
+  $('tnamei').oninput=()=>renderSaved();$('tnameno').onclick=$('taskno').onclick=endAsk;
+  $('tname').onsubmit=e=>{e.preventDefault();const n=$('tnamei').value.trim(),why=native.castSaveList(n);if(why)return tssay(why,true);$('tnamei').blur();endAsk();refreshTele();tssay(`«${n}» guardada.`)};
+  $('tdel').onclick=()=>{const l=tele.lists.find(l=>l.id===tele.opened);if(l)askTele(`¿Borrar la lista guardada «${l.name}»? Lo que tienes puesto ahora no se quita.`,'Borrar',()=>{const ok=native.castDeleteList(l.id);endAsk();refreshTele();tssay(ok?`«${l.name}» borrada.`:'No se ha podido borrar.',!ok)})};
+  $('taskok').onclick=()=>task&&task();
   $('tsecs').onchange=$('trep').onchange=()=>native.castOptions(+$('tsecs').value,$('trep').checked);
   $('tpos').oninput=()=>{tdrag=true;$('tpos0').textContent=clock(+$('tpos').value);paintSl($('tpos'))};
   $('tpos').onchange=()=>{native.castSeek(+$('tpos').value);tdrag=false};

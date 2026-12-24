@@ -64,7 +64,8 @@ class CastPlayerTest {
         untilShown("foto", "video") // la foto pasa sola
         assertEquals(1, player.state().index)
         assertEquals(60.0, player.state().duration!!, 0.0)
-        assertEquals(0.4, player.state().volume!!, 0.0)
+        assertEquals(0.05, player.state().volume!!, 0.0)
+        assertEquals(0.05, cast.volume, 0.0)
         cast.finish()
         untilShown("foto", "video", "otro")
         assertTrue("video (adelantado)" in prepared)
