@@ -1,6 +1,7 @@
 package io.github.mrsantazos.mp4agif
 
 import java.util.Locale
+import kotlin.math.abs
 
 /** Un tramo de un vídeo. x, y, cropW y cropH van de 0 a 1; width y height son el tamaño dentro del resultado sin girar. */
 data class Clip(
@@ -97,12 +98,50 @@ object FfmpegArgs {
     private fun encoder(c: Conversion) = when (c.format) {
         "gif" -> listOf("-gifflags", "-transdiff", "-loop", if (c.loop) "0" else "-1", "-f", "gif")
         "png" -> listOf("-c:v", "apng", "-pred", "mixed", "-plays", if (c.loop) "0" else "1", "-f", "apng")
-        else -> listOf(
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", mapOf("max" to "16", "high" to "20").getOrDefault(c.quality, "26"),
-            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-            "-movflags", "+faststart", "-f", "mp4",
-        )
+        else -> h264(mapOf("max" to "16", "high" to "20").getOrDefault(c.quality, "26"))
     }
+
+    private fun h264(crf: String) = listOf(
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", crf,
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+        "-movflags", "+faststart", "-f", "mp4",
+    )
+
+    /**
+     * Una vuelta entera de un GIF, en un vídeo de ese tamaño y de los fotogramas exactos que le tocan. Los de todos los
+     * GIF salen iguales por dentro, así que [join] los une sin volver a codificarlos.
+     */
+    fun gifToVideo(gif: String, info: GifInfo, width: Int, height: Int, output: String): List<String> {
+        val ratio = info.width.toDouble() / info.height * height / width
+        val (w, h) = when {
+            abs(ratio - 1) <= 0.01 -> width to height
+            ratio > 1 -> width to even(width.toDouble() * info.height / info.width)
+            else -> even(height.toDouble() * info.width / info.height) to height
+        }
+        val frames = gifFrames(info)
+        val steps = listOf(
+            "format=gbrap,premultiply=inplace=1", // lo transparente, en negro
+            "scale=$w:$h:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p",
+            "pad=$width:$height:(ow-iw)/2:(oh-ih)/2,setsar=1",
+            // el último fotograma también dura lo suyo
+            "fps=$GIF_FPS:start_time=0,tpad=stop_mode=clone:stop=$frames,trim=end_frame=$frames",
+        )
+        return COMMON + listOf("-f", "gif", "-ignore_loop", "1", "-i", gif, "-vf", steps.joinToString(","), "-an", "-map_metadata", "-1") +
+            h264("16") + output
+    }
+
+    /** Los GIF cambian de imagen cada 2 centésimas como mucho: a 50 fps se ven todos sus fotogramas y con su duración. */
+    private const val GIF_FPS = 50
+
+    fun gifFrames(info: GifInfo) = Math.round(info.centis * GIF_FPS / 100.0).toInt().coerceAtLeast(1)
+
+    /** list: un archivo de texto hecho con [joinList]. */
+    fun join(list: String, output: String) =
+        COMMON + listOf("-f", "concat", "-safe", "0", "-i", list, "-c", "copy", "-movflags", "+faststart", "-f", "mp4", output)
+
+    fun joinList(files: List<String>) = files.joinToString("") { "file '${it.replace("'", "'\\''")}'\n" }
+
+    private fun even(size: Double) = maxOf(2, Math.round(size / 2).toInt() * 2)
 
     /** Una copia ligera en vídeo de un GIF o PNG animado que el WebView no puede enseñar. */
     fun preview(format: String, input: String, output: String) = listOf(

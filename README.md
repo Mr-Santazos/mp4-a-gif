@@ -6,7 +6,7 @@ Aplicación web para recortar vídeos (MP4, MOV, WebM), hacer zoom en una zona y
 
 - Traer un vídeo pegando el enlace de su página, para convertirlo o guardar el original (con la [app de Android](#app-de-android) o con el servidor, ver [Vídeos desde un enlace en el navegador](#vídeos-desde-un-enlace-en-el-navegador)).
 - Recorte del tramo de vídeo sobre una tira con sus fotogramas, o escribiendo los segundos de inicio y fin.
-- Conversión rápida: con un toque, el vídeo entero a GIF, a 60 fps y 0,67×, con tramado y en bucle. Respeta el zoom, el giro y el ancho elegidos.
+- Conversión rápida: con un toque, el vídeo entero a GIF, a 60 fps y 0,72×, con tramado y en bucle. Respeta el zoom, el giro y el ancho elegidos.
 - Resolución original por defecto, o anchos de 1280, 800, 640 y 480 px.
 - Fotogramas por segundo de 1 a 60 (30 por defecto).
 - Velocidad de 0,1× a 10×, con accesos rápidos a 0,5×, 0,67×, 1×, 1,5× y 2×.
@@ -37,6 +37,7 @@ La carpeta `android/` contiene una app con la misma página dentro, que además 
 - «Abrir la página» muestra la web dentro de la app. Sirve para los vídeos que solo se cargan al pulsar «play» (la app detecta el archivo que pide el reproductor) y para las webs que exigen iniciar sesión, como Instagram o X.
 - La pestaña «Fotos» descarga de una vez las fotos de una web: ver [Fotos de una web](#fotos-de-una-web).
 - La pestaña «Tele» reproduce una lista de vídeos, fotos y GIF en la tele: ver [En la tele](#en-la-tele).
+- La pestaña «Fusión» une varios GIF en un vídeo: ver [Fusión de GIF](#fusión-de-gif).
 - Las sesiones iniciadas ahí se quedan en el móvil y se usan también con los enlaces pegados. Se borran con «Cerrar las sesiones de webs», al final de la página.
 - Al abrirse busca si hay una versión nueva en [Releases](https://github.com/mr-santazos/mp4-a-gif/releases). Solo si la hay, aparece arriba a la derecha el botón «Actualizar», que la instala sin desinstalar nada.
 - Convierte con el ffmpeg incluido, con los archivos en disco: el tamaño no depende de la memoria del navegador, sino del espacio libre. El vídeo elegido se copia mientras se convierte.
@@ -49,6 +50,7 @@ La carpeta `android/` contiene una app con la misma página dentro, que además 
 
 - «Buscar fotos» abre el enlace sin mostrarlo, baja por la página para que se carguen todas las imágenes (hasta dos minutos) y las enseña para elegir. Las pequeñas, como los iconos, quedan aparte.
 - «Abrir la página» muestra la web para navegar o iniciar sesión. Las fotos que van apareciendo se añaden a la lista, también al pasar de una página a otra.
+- «Marcar solo las de gran resolución» desmarca todas y deja marcadas las que miden 1080 px o más en su lado más corto.
 - Se guarda la versión más grande que ofrezca la web, en la galería, en «MP4 a GIF/nombre de la web» o en la carpeta que se escriba. La descarga sigue al cambiar de aplicación.
 - Al compartir un enlace con la app mientras está abierta la pestaña «Fotos», se buscan sus fotos en vez del vídeo.
 - Solo salen las fotos que la web llega a cargar: en un carrusel hay que pasarlas, y en un álbum, abrirlo. No funciona con webs sin cifrar (`http://`).
@@ -67,6 +69,13 @@ La web se examina con `android/app/src/main/assets/photos.js`.
 - Las fotos se reducen a 1080p y los GIF y PNG animados se mandan como vídeo. Los vídeos van tal cual si la tele los admite; si no (por ejemplo, HEVC en un Chromecast), se convierten antes a H.264 de hasta 1080p, y uno largo puede tardar minutos.
 
 `CastConnection.kt` habla el protocolo de Google Cast directamente, sin Google Play Services. `DlnaConnection.kt` hace lo mismo con DLNA. Las pruebas usan teles de mentira (`FakeCast.kt` y `FakeDlna.kt`).
+
+### Fusión de GIF
+
+- La pestaña «Fusión» une varios GIF del móvil en un solo MP4, uno detrás de otro y en el orden que se elija con las flechas.
+- Cada GIF se ve entero una vez, a su velocidad. Los de una sola imagen se ven 3 segundos.
+- El vídeo tiene el tamaño del GIF más grande. Los demás se amplían hasta caber en él, con bandas negras si tienen otra proporción. Lo transparente queda en negro.
+- El vídeo va a 50 fps, para que no se pierda ningún fotograma de los GIF más rápidos, y sin sonido.
 
 Se instala con el APK de [Releases](https://github.com/mr-santazos/mp4-a-gif/releases/latest). La mayoría de los móviles usan la versión `arm64-v8a`; los más antiguos, `armeabi-v7a`. Para compilarla hacen falta el SDK de Android y JDK 21:
 
