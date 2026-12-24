@@ -8,6 +8,7 @@ import android.graphics.ImageDecoder
 import android.media.ThumbnailUtils
 import android.net.Uri
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.provider.OpenableColumns
 import android.system.Os
 import android.util.Log
@@ -28,12 +29,16 @@ object Cast {
     private const val TAG = "Cast"
     private const val MAX_ITEMS = 300 // Android limita a cuántos archivos se conserva el permiso
     private const val THUMB = 160
+    private val MAX_PERMISSIONS = if (Build.VERSION.SDK_INT >= 30) 500 else 120
 
     lateinit var player: CastPlayer
         private set
     private lateinit var context: Context
     private lateinit var preparer: CastPreparer
     private lateinit var devices: CastDevices
+    private lateinit var lists: CastLists
+    /** La lista guardada que se ha abierto. */
+    @Volatile private var opened: String? = null
     private val dlna = DlnaSearch()
     private var multicast: WifiManager.MulticastLock? = null
     /** Los archivos que ha traído la app; los del móvil se leen de donde están. */
@@ -60,6 +65,7 @@ object Cast {
             override val port get() = preparer.port
             override fun changed() = CastService.update()
         })
+        lists = CastLists(File(folder, "list.saved.json"))
         load()
     }
 
@@ -67,13 +73,26 @@ object Cast {
 
     fun addPicked(uris: List<Uri>) = saver.execute {
         val new = uris.mapNotNull { uri ->
+            val type = context.contentResolver.getType(uri).orEmpty()
+            val kind = runCatching { kindOf(type) { context.contentResolver.openInputStream(uri)!! } }.getOrNull() ?: return@mapNotNull null
+            // Android olvida los permisos más antiguos cuando hay demasiados: a partir de ahí, se copia el archivo
+            if (context.contentResolver.persistedUriPermissions.size >= MAX_PERMISSIONS) {
+                val id = newId()
+                val copy = File(folder, id)
+                return@mapNotNull try {
+                    context.contentResolver.openInputStream(uri)!!.use { from -> copy.outputStream().use(from::copyTo) }
+                    CastItem(id, kind, nameOf(uri), type, copy.path)
+                } catch (e: Exception) {
+                    Log.e(TAG, "copiar", e)
+                    copy.delete()
+                    null
+                }
+            }
             try {
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (e: SecurityException) {
                 Log.w(TAG, "permiso", e) // servirá hasta que se cierre la app
             }
-            val type = context.contentResolver.getType(uri).orEmpty()
-            val kind = runCatching { kindOf(type) { context.contentResolver.openInputStream(uri)!! } }.getOrNull() ?: return@mapNotNull null
             CastItem(newId(), kind, nameOf(uri), type, uri.toString())
         }
         add(new)
@@ -134,18 +153,82 @@ object Cast {
     fun clear() {
         val all = player.list()
         player.clear()
+        opened = null
         all.forEach(::discard)
         save()
     }
 
+    /** Borra lo que había de algo que se ha quitado, si no hace falta para otra lista. */
     private fun discard(item: CastItem) {
-        preparer.forget(item.id)
-        File(thumbs, item.id).delete()
+        val now = player.list()
+        val kept = now + lists.items()
+        if (now.none { it.id == item.id }) preparer.forget(item.id)
+        if (kept.none { it.id == item.id }) File(thumbs, item.id).delete()
+        if (kept.any { it.source == item.source }) return
         if (!item.source.startsWith("content:")) {
             File(item.source).delete()
-        } else if (player.list().none { it.source == item.source }) {
+        } else {
             runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(item.source), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         }
+    }
+
+    // ---- las listas guardadas ----
+
+    /** Guarda la lista con ese nombre, en lugar de la que ya lo tenga. Devuelve el motivo si no se puede. */
+    fun saveList(name: String): String? {
+        val title = name.trim().ifEmpty { return "Escribe un nombre para la lista." }
+        val items = player.list()
+        if (items.any { it.pending }) return "Espera a que termine de descargarse todo para guardar la lista."
+        // lo que no se pudo descargar no tiene archivo
+        val good = items.filter { it.source.startsWith("content:") || File(it.source).exists() }
+        if (good.isEmpty()) return "No hay nada que guardar."
+        val old = lists.named(title)
+        val new = CastList(old?.id ?: newId(), title, good, player.seconds, player.repeat)
+        try {
+            lists.put(new)
+        } catch (e: Exception) {
+            Log.e(TAG, "guardar con nombre", e)
+            return "No se ha podido guardar. Comprueba que queda espacio en el móvil."
+        }
+        opened = new.id
+        old?.items?.forEach(::discard)
+        save()
+        return null
+    }
+
+    fun openList(id: String): Boolean {
+        val list = lists.get(id) ?: return false
+        val old = player.list()
+        player.seconds = list.seconds
+        player.repeat = list.repeat
+        // nuevos, para no arrastrar los errores de la última vez
+        player.open(list.items.map { CastItem(it.id, it.kind, it.title, it.type, it.source) })
+        opened = id
+        old.forEach(::discard)
+        save()
+        return true
+    }
+
+    /** Lo que esté puesto en la lista de ahora se queda. */
+    fun deleteList(id: String): Boolean {
+        val list = lists.get(id) ?: return false
+        try {
+            lists.remove(id)
+        } catch (e: Exception) {
+            Log.e(TAG, "borrar lista", e)
+            return false
+        }
+        if (opened == id) opened = null
+        list.items.forEach(::discard)
+        save()
+        return true
+    }
+
+    /** Hay algo en la lista que se perdería al abrir otra. */
+    private fun unsaved(): Boolean {
+        val now = player.list()
+        val list = lists.get(opened) ?: return now.isNotEmpty()
+        return now.map { it.id } != list.items.map { it.id } || player.seconds != list.seconds || player.repeat != list.repeat
     }
 
     private fun newId() = UUID.randomUUID().toString()
@@ -243,6 +326,8 @@ object Cast {
             .put("last", lastDevice?.let(::device) ?: JSONObject.NULL)
             .put("devices", JSONArray(found.map(::device)))
             .put("seconds", player.seconds).put("repeat", player.repeat)
+            .put("lists", JSONArray(lists.all().map { JSONObject().put("id", it.id).put("name", it.name).put("count", it.items.size) }))
+            .put("opened", opened ?: JSONObject.NULL).put("unsaved", unsaved())
             .put("preparing", preparer.progress?.let { JSONObject().put("id", it.first).put("progress", it.second) } ?: JSONObject.NULL)
             .toString()
     }
@@ -286,10 +371,7 @@ object Cast {
 
     private fun save() = saver.execute {
         try {
-            val items = player.list().filter { !it.pending }.map {
-                JSONObject().put("id", it.id).put("kind", it.kind).put("title", it.title).put("type", it.type).put("source", it.source)
-            }
-            val json = JSONObject().put("items", JSONArray(items)).put("seconds", player.seconds).put("repeat", player.repeat)
+            val json = JSONObject().put("items", CastLists.jsonOf(player.list().filter { !it.pending })).put("opened", opened).put("seconds", player.seconds).put("repeat", player.repeat)
             lastDevice?.let {
                 json.put("device", JSONObject().put("id", it.id).put("name", it.name).put("model", it.model).put("host", it.host).put("port", it.port)
                     .put("transport", it.dlna?.transport).put("volume", it.dlna?.volume))
@@ -306,10 +388,8 @@ object Cast {
         try {
             if (saved.exists()) {
                 val json = JSONObject(saved.readText())
-                val items = json.getJSONArray("items")
-                player.add((0 until items.length()).map(items::getJSONObject).map {
-                    CastItem(it.getString("id"), it.getString("kind"), it.getString("title"), it.getString("type"), it.getString("source"))
-                }.filter { it.source.startsWith("content:") || File(it.source).exists() })
+                opened = json.optString("opened").ifEmpty { null }?.takeIf { lists.get(it) != null }
+                player.add(CastLists.itemsOf(json.getJSONArray("items")).filter { it.source.startsWith("content:") || File(it.source).exists() })
                 player.seconds = json.getInt("seconds")
                 player.repeat = json.getBoolean("repeat")
                 lastDevice = json.optJSONObject("device")?.let {
@@ -321,7 +401,8 @@ object Cast {
             Log.e(TAG, "leer la lista", e)
         }
         // lo que se quedó a medias si la app se cerró de golpe
-        val used = player.list().map { it.id }.toSet()
+        if (!lists.readable) return
+        val used = (player.list() + lists.items()).map { it.id }.toSet()
         folder.listFiles { file -> !file.name.startsWith("list.") && file.name !in used }?.forEach(File::delete)
         thumbs.listFiles { file -> file.name !in used }?.forEach(File::delete)
     }

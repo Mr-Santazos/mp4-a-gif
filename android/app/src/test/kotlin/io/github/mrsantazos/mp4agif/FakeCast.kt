@@ -22,10 +22,12 @@ class FakeCast : AutoCloseable {
     /** Contenidos que no sabe abrir. */
     val rejects = CopyOnWriteArrayList<String>()
     @Volatile var connections = 0
+    @Volatile var volume = 0.4
 
     private val server = tls.serverSocketFactory.createServerSocket(0) as SSLServerSocket
     private var client: SSLSocket? = null
     private var mediaSession = 0
+    private var app: String? = null
     private var media = JSONObject()
     val port get() = server.localPort
 
@@ -63,11 +65,12 @@ class FakeCast : AutoCloseable {
             if (json.getString("type") != "PING") messages += json
             when (json.getString("type")) {
                 "PING" -> send(message.namespace, JSONObject().put("type", "PONG"))
-                "LAUNCH" -> { status(0, null); status(request, json.getString("appId")) }
+                "LAUNCH" -> { status(0, null); app = json.getString("appId"); status(request, app) }
                 "LOAD" -> load(request, json)
                 "PAUSE" -> mediaStatus(request, "PAUSED")
                 "PLAY", "SEEK" -> mediaStatus(request, "PLAYING")
-                "STOP" -> status(request, null)
+                "SET_VOLUME" -> { volume = json.getJSONObject("volume").getDouble("level"); status(request, app) }
+                "STOP" -> { app = null; status(request, null) }
             }
         }
     }
@@ -99,7 +102,7 @@ class FakeCast : AutoCloseable {
     private fun status(request: Int, app: String?) {
         val apps = JSONArray()
         if (app != null) apps.put(JSONObject().put("appId", app).put("sessionId", if (app == "OTHER") "other" else "session").put("transportId", "transport"))
-        val status = JSONObject().put("applications", apps).put("volume", JSONObject().put("level", 0.4))
+        val status = JSONObject().put("applications", apps).put("volume", JSONObject().put("level", volume))
         send("urn:x-cast:com.google.cast.receiver", JSONObject().put("type", "RECEIVER_STATUS").put("requestId", request).put("status", status), "receiver-0")
     }
 

@@ -61,7 +61,9 @@ La web se examina con `android/app/src/main/assets/photos.js`.
 - Funciona con las teles que reproducen por DLNA (Samsung, LG y muchas otras) y con los Chromecast y las teles y pantallas que llevan Google Cast, en el mismo wifi que el móvil. No funciona con las que solo tienen AirPlay o Miracast.
 - Con DLNA, la primera vez la tele puede preguntar si se permite conectar el móvil.
 - La tele lee los archivos del móvil por la red de casa, sin pasar por internet: el móvil tiene que seguir encendido y en el wifi. Se puede cambiar de aplicación o apagar la pantalla; la notificación lleva los mandos.
-- Cada foto o GIF se ve el tiempo elegido. Lo último de la lista, si es una foto o un GIF, se queda en la tele hasta que se pare.
+- Las listas se pueden guardar con un nombre y volver a abrir desde el desplegable «Lista». Guardan también el tiempo de cada foto y si se repiten.
+- Cada retransmisión empieza con el volumen al 5 %. Si se cambia en la app o con el mando, se mantiene ese hasta que se para, también al repetir la lista. Si la tele lo sube sola al pasar de una cosa a otra, la app lo vuelve a poner.
+- Cada foto se ve el tiempo elegido. Cada GIF se ve entero una vez, dure lo que dure; los de menos de 3 segundos dan las vueltas enteras que hagan falta para llegar a ese tiempo. Lo último de la lista, si es una foto o un GIF, se queda en la tele hasta que se pare.
 - Las fotos se reducen a 1080p y los GIF y PNG animados se mandan como vídeo. Los vídeos van tal cual si la tele los admite; si no (por ejemplo, HEVC en un Chromecast), se convierten antes a H.264 de hasta 1080p, y uno largo puede tardar minutos.
 
 `CastConnection.kt` habla el protocolo de Google Cast directamente, sin Google Play Services. `DlnaConnection.kt` hace lo mismo con DLNA. Las pruebas usan teles de mentira (`FakeCast.kt` y `FakeDlna.kt`).
