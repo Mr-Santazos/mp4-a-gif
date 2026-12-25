@@ -13,15 +13,17 @@ import java.io.ByteArrayInputStream
 class DlnaTest {
     private val tv = FakeDlna()
     private val server = MediaServer()
+    private val broken = Zoom.of(5.0, 0.0, 0.0)
     private val asked = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val player = CastPlayer(object : CastPlayer.Source {
         override fun prepare(
-            item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, done: (Result<CastReady>) -> Unit
+            item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, zoom: Zoom, done: (Result<CastReady>) -> Unit
         ) {
-            val text = (item.title + if (convert) " convertido" else "").toByteArray()
+            if (zoom == broken) return done(Result.failure(java.io.IOException("no")))
+            val text = (item.title + (if (convert) " convertido" else "") + if (zoom.on) " x${zoom.scale}" else "").toByteArray()
             asked[item.title] = seconds
             val type = if (item.kind == CastItem.IMAGE || item.title == "gif fijo") "image/jpeg" else "video/mp4"
-            done(Result.success(CastReady(server.share(item.id, object : MediaServer.Content {
+            done(Result.success(CastReady(server.share(item.id + zoom.key, object : MediaServer.Content {
                 override val length = text.size.toLong()
                 override fun open(from: Long) = ByteArrayInputStream(text, from.toInt(), text.size)
             }, type), type)))
@@ -123,6 +125,49 @@ class DlnaTest {
         untilShown("gif fijo", "gif", "último")
         assertEquals(3, asked["gif"])
         assertEquals(60, asked["último"])
+    }
+
+    @Test
+    fun zoomsAPhoto() {
+        player.seconds = 3
+        player.repeat = true
+        player.add(listOf(item("foto", CastItem.IMAGE), item("b")))
+        player.play(tv.device)
+        untilShown("foto")
+        player.pause()
+        player.zoom(Zoom.of(2.0, 0.3, 0.3))
+        until("zoom") { tv.shown == listOf("foto", "foto x2.0") && player.state().phase == Phase.PAUSED }
+        Thread.sleep(4000)
+        assertEquals(Phase.PAUSED, player.state().phase) // la pausa se conserva
+        player.zoom(Zoom.of(1.0, 0.3, 0.3))
+        until("sin zoom") { tv.shown.last() == "foto" && tv.shown.size == 3 }
+        player.zoom(Zoom.of(3.0, 0.5, 0.5))
+        until("más zoom") { tv.shown.last() == "foto x3.0" && player.state().phase == Phase.PAUSED }
+        player.resume()
+        until("tenía que pasar") { tv.shown.last() == "b" }
+        assertEquals(Zoom.NONE, player.state().zoom) // lo siguiente va sin zoom
+    }
+
+    @Test
+    fun zoomsAVideoWhereItWas() {
+        player.add(listOf(item("a"), item("b")))
+        player.play(tv.device)
+        untilShown("a")
+        until("ha empezado") { player.state().duration != null }
+        player.seek(30.0)
+        until("salto") { tv.time == 30 }
+        player.zoom(broken)
+        until("fallo") { player.state().zoomFailed }
+        assertEquals(listOf("a"), tv.shown) // sigue con lo que tenía
+        assertEquals(Zoom.NONE, player.state().zoom)
+        player.zoom(Zoom.of(2.0, 0.5, 0.5))
+        untilShown("a", "a x2.0")
+        until("por donde iba") { tv.time in 30..33 }
+        player.pause()
+        until("pausa") { tv.state == "PAUSED_PLAYBACK" }
+        player.zoom(Zoom.of(4.0, 0.5, 0.5))
+        until("en pausa") { tv.shown.last() == "a x4.0" && tv.state == "PAUSED_PLAYBACK" && player.state().phase == Phase.PAUSED }
+        assertEquals(30.0, player.state().time, 4.0)
     }
 
     @Test

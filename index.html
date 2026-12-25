@@ -210,6 +210,10 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
 .keys .ic{width:26px;height:26px}
 .tpos{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;font-size:15px;color:var(--mute);font-variant-numeric:tabular-nums}
 #thave,#mhave{display:grid;gap:10px;margin-top:20px}
+#tzoom{display:grid;gap:10px}
+#tzpad{position:relative;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;touch-action:none;cursor:move}
+#tzimg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#tzwin{position:absolute;box-sizing:border-box;border:2px solid #fff;border-radius:3px;box-shadow:0 0 0 999px rgba(0,0,0,.6)}
 #tsaved{display:grid;gap:10px;margin-top:20px;padding:14px;border-radius:12px;background:var(--card)}
 #tsaved .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #tsaved .opt2 select{flex:1;min-width:0;max-width:75%;text-overflow:ellipsis}
@@ -346,6 +350,11 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
       <button id="tstop" aria-label="Parar"><svg class="ic"><use href="#i-stop"/></svg></button>
     </div>
     <label class="tpos" id="tvolw"><span>Volumen</span><input class="sl" type="range" id="tvol" min="0" max="1" step="any" aria-label="Volumen de la tele"><span id="tvolt"></span></label>
+    <div id="tzoom">
+      <label class="tpos"><span>Zoom</span><input class="sl" type="range" id="tz" min="1" max="5" step="0.25" value="1" aria-label="Zoom en la tele"><span id="tzt"></span></label>
+      <div id="tzpad" class="hide" role="group" aria-label="Zona que se ve en la tele"><img id="tzimg" alt=""><i id="tzwin" tabindex="0" role="button" aria-label="Zona ampliada: muévela con las flechas"></i></div>
+      <p class="sum hide" id="tzmsg" role="status"></p>
+    </div>
   </section>
   <section id="tdev">
     <div id="tdevs" role="group" aria-label="Teles"></div>
@@ -1186,10 +1195,28 @@ function renderTele(){
   $('ttitle').textContent=it?it.title:'';progIn('tprep')(p==='preparing'?prep:null);
   const seek=video&&s.duration>0&&/playing|paused|buffering/.test(p);$('tposw').classList.toggle('hide',!seek);
   if(seek&&!tdrag){$('tpos').max=s.duration;$('tpos').value=s.time;$('tpos0').textContent=clock(s.time);$('tpos1').textContent=clock(s.duration);paintSl($('tpos'))}
+  renderZoom(s,it,video,p);
   const paused=p==='paused',P=$('tpause');P.disabled=!/playing|paused|buffering/.test(p);P.setAttribute('aria-label',paused?'Seguir':'Pausar');P.querySelector('use').setAttribute('href',paused?'#i-play':'#i-pause');
   $('tprev').disabled=!s.repeat&&s.index<=0;$('tnext').disabled=!s.repeat&&s.index>=s.total-1;
   $('tvolw').classList.toggle('hide',s.volume===null);
   if(s.volume!==null&&Date.now()-tvolAt>2000){$('tvol').value=s.volume;$('tvolt').textContent=Math.round(s.volume*100)+' %';paintSl($('tvol'))}
+}
+// El zoom: el recuadro es la pantalla de la tele, y dentro se mueve la zona que se ve (las mismas cuentas que Zoom.kt)
+let tz={scale:1,x:.5,y:.5},tzhold=false,tzid=null;
+function tzFit(){const m=$('tzimg'),r=m.naturalWidth?m.naturalWidth/m.naturalHeight/(16/9):1;return[Math.min(1,r),Math.min(1,1/r)]}
+function tzClamp(){const f=tzFit(),c=(v,k)=>{const h=1/tz.scale/f[k]/2;return h>=.5?.5:Math.min(1-h,Math.max(h,v))};tz.x=c(tz.x,0);tz.y=c(tz.y,1)}
+function paintZoom(){
+  const on=tz.scale>1,f=tzFit(),W=$('tzwin').style;$('tz').value=tz.scale;paintZ();$('tzt').textContent=String(tz.scale).replace('.',',')+'×';$('tzpad').classList.toggle('hide',!on);
+  if(!on)return;const w=1/tz.scale;W.width=W.height=w*100+'%';W.left=(.5+(tz.x-.5)*f[0]-w/2)*100+'%';W.top=(.5+(tz.y-.5)*f[1]-w/2)*100+'%'}
+function paintZ(){const e=$('tz');e.style.setProperty('--p',(e.value-1)/4*100+'%')}
+function sendZoom(){tzClamp();paintZoom();native.castZoom(tz.scale,tz.x,tz.y);refreshTele()}
+function renderZoom(s,it,video,p){
+  $('tzoom').classList.toggle('hide',!it||p==='connecting');if(!it)return;
+  if(tzid!==it.id){tzid=it.id;tzhold=false;$('tzimg').src='/cast/big/'+it.id}
+  if(!tzhold){tz={scale:s.zoom.scale,x:s.zoom.x,y:s.zoom.y};paintZoom()}
+  const m=$('tzmsg'),pr=s.preparing&&s.preparing.id===s.item?s.preparing.progress:null,t=s.zoom.failed?'No se ha podido hacer el zoom.':s.zoom.busy?(video?`Preparando el zoom del vídeo${pr===null?'':` (${Math.round(pr*100)} %)`}. Mientras, la tele sigue igual.`:'Preparando el zoom…')
+    :video&&s.zoom.scale===1&&s.duration>300?'En un vídeo largo, el zoom puede tardar minutos en verse.':'';
+  if(m.textContent!==t)m.textContent=t;m.classList.toggle('hide',!t);
 }
 // Las listas guardadas: el desplegable abre, y antes avisa si se va a perder la que hay
 const tssay=sayIn('tsmsg');let task=null;
@@ -1237,6 +1264,18 @@ if(native){
   $('tpause').onclick=()=>{native.castControl(tele.phase==='paused'?'resume':'pause');refreshTele()};
   $('tprev').onclick=()=>{native.castControl('previous');refreshTele()};$('tnext').onclick=()=>{native.castControl('next');refreshTele()};
   $('tstop').onclick=()=>{native.castControl('stop');refreshTele()};
+  $('tz').oninput=()=>{tzhold=true;tz.scale=+$('tz').value;tzClamp();paintZoom()};
+  $('tz').onchange=()=>{tz.scale=+$('tz').value;tzhold=false;sendZoom()};
+  $('tzimg').onload=()=>{if(!tzhold)paintZoom()};
+  const pad=$('tzpad');let from=null;
+  pad.onpointerdown=e=>{e.preventDefault();pad.setPointerCapture(e.pointerId);tzhold=true;
+    // tocar fuera de la zona la lleva ahí; dentro, se arrastra
+    const b=pad.getBoundingClientRect(),f=tzFit(),px=.5+((e.clientX-b.left)/b.width-.5)/f[0],py=.5+((e.clientY-b.top)/b.height-.5)/f[1],w=$('tzwin').getBoundingClientRect();
+    if(e.clientX<w.left||e.clientX>w.right||e.clientY<w.top||e.clientY>w.bottom){tz.x=px;tz.y=py;tzClamp();paintZoom()}
+    from={cx:e.clientX,cy:e.clientY,x:tz.x,y:tz.y,b,f}};
+  pad.onpointermove=e=>{if(!from)return;tz.x=from.x+(e.clientX-from.cx)/from.b.width/from.f[0];tz.y=from.y+(e.clientY-from.cy)/from.b.height/from.f[1];tzClamp();paintZoom()};
+  pad.onpointerup=pad.onpointercancel=()=>{if(!from)return;from=null;tzhold=false;sendZoom()};
+  $('tzwin').onkeydown=e=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!d)return;e.preventDefault();tz.x+=d[0]*.1;tz.y+=d[1]*.1;sendZoom()};
   $('tsel').onchange=()=>{const l=tele.lists.find(l=>l.id===$('tsel').value);$('tsel').blur();refreshTele();if(!l||l.id===tele.opened)return endAsk();
     if(!tele.unsaved)return openSaved(l);
     const now=tele.lists.find(x=>x.id===tele.opened);

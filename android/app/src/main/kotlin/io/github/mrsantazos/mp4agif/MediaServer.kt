@@ -60,6 +60,10 @@ class MediaServer : Closeable {
         return "/$key/$name"
     }
 
+    fun unshare(name: String) {
+        entries.remove(name)
+    }
+
     override fun close() {
         socket.close()
         workers.shutdownNow()
