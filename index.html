@@ -363,11 +363,13 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
       <p id="tloudt"></p>
       <div class="two"><button class="go" id="tloudno"></button><button id="tloudok">Permitir más</button></div>
     </dialog>
+    <div class="set" id="tspeed"><div>Velocidad <span class="nv"><input id="tsp" inputmode="decimal" enterkeyhint="done" aria-label="Velocidad en la tele" value="1"> ×</span></div>
+      <div class="seg" id="tspc"><button data-v="0.5">0,5×</button><button data-v="0.67">0,67×</button><button data-v="1">1×</button><button data-v="1.5">1,5×</button><button data-v="2">2×</button></div></div>
     <div id="tzoom">
       <label class="tpos"><span>Zoom</span><input class="sl" type="range" id="tz" min="1" max="5" step="0.25" value="1" aria-label="Zoom en la tele"><span id="tzt"></span></label>
       <div id="tzpad" class="hide" role="group" aria-label="Zona que se ve en la tele"><img id="tzimg" alt=""><i id="tzwin" tabindex="0" role="button" aria-label="Zona ampliada: muévela con las flechas"></i></div>
-      <p class="sum hide" id="tzmsg" role="status"></p>
     </div>
+    <p class="sum hide" id="tzmsg" role="status"></p>
   </section>
   <section id="tdev">
     <div id="tdevs" role="group" aria-label="Teles"></div>
@@ -1171,7 +1173,7 @@ function renderTeleList(){
       e.innerHTML='<span class="th"></span><button class="open"></button><small></small><span class="bt"><button data-a="up" aria-label="Subir">↑</button><button data-a="down" aria-label="Bajar">↓</button><button data-a="del" aria-label="Quitar">✕</button></span>'}
     const[th,open,sm]=e.children;
     open.textContent=t.title;sm.className=t.error?'warn':'';
-    sm.textContent=t.error||(t.pending?'Descargando…':{video:'Vídeo',image:'Foto',gif:'GIF'}[t.kind]);
+    sm.textContent=t.error||(t.pending?'Descargando…':{video:'Vídeo',image:'Foto',gif:'GIF'}[t.kind]+(t.zoom>1?` · zoom ${nf(t.zoom)}×`:'')+(t.speed&&t.speed!==1?` · a ${nf(t.speed)}×`:''));
     if(!t.pending&&!t.error&&!th.firstChild){const im=document.createElement('img');im.alt='';im.loading='lazy';im.onerror=()=>im.remove();im.src='/cast/'+t.id;th.append(im)}
     e.classList.toggle('on',t.id===on);if(t.id===on)e.setAttribute('aria-current','true');else e.removeAttribute('aria-current');
     e.querySelector('[data-a=up]').disabled=!i;e.querySelector('[data-a=down]').disabled=i===titems.length-1;
@@ -1224,10 +1226,12 @@ function paintZoom(){
 function paintZ(){const e=$('tz');e.style.setProperty('--p',(e.value-1)/4*100+'%')}
 function sendZoom(){tzClamp();paintZoom();native.castZoom(tz.scale,tz.x,tz.y);refreshTele()}
 function renderZoom(s,it,video,p){
+  const moves=!!it&&it.kind!=='image'&&p!=='connecting';$('tspeed').classList.toggle('hide',!moves);
+  if(moves){document.querySelectorAll('#tspc button').forEach(b=>{const on=Math.abs(+b.dataset.v-s.speed)<.001;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});if(document.activeElement!==$('tsp'))$('tsp').value=nf(s.speed)}
   $('tzoom').classList.toggle('hide',!it||p==='connecting');if(!it)return;
   if(tzid!==it.id){tzid=it.id;tzhold=false;$('tzimg').src='/cast/big/'+it.id}
   if(!tzhold){tz={scale:s.zoom.scale,x:s.zoom.x,y:s.zoom.y};paintZoom()}
-  const m=$('tzmsg'),pr=s.preparing&&s.preparing.id===s.item?s.preparing.progress:null,t=s.zoom.failed?'No se ha podido hacer el zoom.':s.zoom.busy?(video?`Preparando el zoom del vídeo${pr===null?'':` (${Math.round(pr*100)} %)`}. Mientras, la tele sigue igual.`:'Preparando el zoom…')
+  const m=$('tzmsg'),pr=s.preparing&&s.preparing.id===s.item?s.preparing.progress:null,t=s.zoom.failed?'No se ha podido hacer el cambio.':s.zoom.busy?(video?`Preparando el vídeo${pr===null?'':` (${Math.round(pr*100)} %)`}. Mientras, la tele sigue igual.`:'Preparando el cambio…')
     :video&&s.zoom.scale===1&&s.duration>300?'En un vídeo largo, el zoom puede tardar minutos en verse.':'';
   if(m.textContent!==t)m.textContent=t;m.classList.toggle('hide',!t);
 }
@@ -1277,6 +1281,9 @@ if(native){
   $('tpause').onclick=()=>{native.castControl(tele.phase==='paused'?'resume':'pause');refreshTele()};
   $('tprev').onclick=()=>{native.castControl('previous');refreshTele()};$('tnext').onclick=()=>{native.castControl('next');refreshTele()};
   $('tstop').onclick=()=>{native.castControl('stop');refreshTele()};
+  const sendSpeed=()=>{const x=num($('tsp').value);if(isFinite(x)&&x>0)native.castSpeed(Math.min(10,Math.max(.1,x)));refreshTele()};
+  $('tsp').onchange=sendSpeed;$('tsp').onfocus=()=>$('tsp').select();$('tsp').onkeydown=e=>{if(e.key==='Enter')$('tsp').blur()};$('tsp').onblur=()=>refreshTele();
+  document.querySelectorAll('#tspc button').forEach(b=>b.onclick=()=>{$('tsp').value=nf(+b.dataset.v);sendSpeed()});
   $('tback').onclick=()=>{native.castJump(-10);refreshTele()};$('tfwd').onclick=()=>{native.castJump(10);refreshTele()};
   $('tz').oninput=()=>{tzhold=true;tz.scale=+$('tz').value;tzClamp();paintZoom()};
   $('tz').onchange=()=>{tz.scale=+$('tz').value;tzhold=false;sendZoom()};

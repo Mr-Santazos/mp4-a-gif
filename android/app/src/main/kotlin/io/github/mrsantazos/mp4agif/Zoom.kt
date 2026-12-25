@@ -1,6 +1,7 @@
 package io.github.mrsantazos.mp4agif
 
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -40,5 +41,19 @@ data class Zoom(val scale: Double, val x: Double, val y: Double) {
 
         fun of(scale: Double, x: Double, y: Double) =
             Zoom(scale.coerceIn(1.0, MAX), x.coerceIn(0.0, 1.0), y.coerceIn(0.0, 1.0)).takeIf { it.on } ?: NONE
+    }
+}
+
+/** Cómo se enseña algo: con qué zoom, y a qué velocidad si se mueve. */
+data class Look(val zoom: Zoom, val speed: Double) {
+    val on get() = zoom.on || fast
+    /** No va a la velocidad normal. */
+    val fast get() = abs(speed - 1) > 0.001
+    val key get() = "${zoom.key}-s${(speed * 100).roundToInt()}"
+
+    companion object {
+        val PLAIN = Look(Zoom.NONE, 1.0)
+        /** Los mismos límites que en el conversor. */
+        fun speed(value: Double) = value.coerceIn(0.1, 10.0)
     }
 }

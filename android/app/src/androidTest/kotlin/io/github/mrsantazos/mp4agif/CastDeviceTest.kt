@@ -34,11 +34,11 @@ class CastDeviceTest {
     }
 
     /** Prepara algo y se lo descarga como haría la tele. Devuelve su tipo y el archivo. */
-    private fun prepared(kind: String, type: String, source: String, model: String = "Chromecast", convert: Boolean = false, zoom: Zoom = Zoom.NONE): Pair<String, File> {
+    private fun prepared(kind: String, type: String, source: String, model: String = "Chromecast", convert: Boolean = false, zoom: Zoom = Zoom.NONE, speed: Double = 1.0): Pair<String, File> {
         val preparer = CastPreparer(context, File(folder, "out"))
         try {
             val result = CompletableFuture<Result<CastReady>>()
-            preparer.prepare(CastItem("item", kind, "prueba", type, source), CastDevice("", "", model, "", 0), 2, true, convert, zoom, result::complete)
+            preparer.prepare(CastItem("item", kind, "prueba", type, source), CastDevice("", "", model, "", 0), 2, true, convert, Look(zoom, speed), result::complete)
             val ready = result.get(300, TimeUnit.SECONDS).getOrThrow()
             val file = File(folder, "received")
             // a mano: las conexiones de Android no dejan leer sin cifrar, y la app solo sirve
@@ -92,7 +92,7 @@ class CastDeviceTest {
 
     @Test
     fun videos() {
-        val video = ffmpeg("-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", File(folder, "a.mp4").path)
+        val video = ffmpeg("-f", "lavfi", "-i", "testsrc2=s=320x240:r=30:d=1", "-f", "lavfi", "-i", "sine=d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", File(folder, "a.mp4").path)
         // si la tele puede con él, va tal cual
         assertEquals(video.length(), prepared(CastItem.VIDEO, "video/mp4", video.path).second.length())
         val (type, file) = prepared(CastItem.VIDEO, "video/mp4", video.path, convert = true)
@@ -110,6 +110,14 @@ class CastDeviceTest {
             android.media.MediaMetadataRetriever().use {
                 it.setDataSource(near.path)
                 assertEquals(213.0, it.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)!!.toDouble(), 3.0)
+            }
+            // la velocidad, cambiando solo los tiempos, o codificando si pasa de 60 fps o hay zoom
+            for ((speed, zoom) in listOf(0.5 to Zoom.NONE, 2.0 to Zoom.NONE, 4.0 to Zoom.NONE, 0.5 to Zoom.of(2.0, 0.5, 0.5))) {
+                val changed = prepared(CastItem.VIDEO, "video/mp4", uri.toString(), zoom = zoom, speed = speed).second
+                android.media.MediaMetadataRetriever().use {
+                    it.setDataSource(changed.path)
+                    assertEquals("$speed", 1000 / speed, it.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toDouble(), 150.0)
+                }
             }
         } finally {
             context.contentResolver.delete(uri, null, null)

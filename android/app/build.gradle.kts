@@ -26,8 +26,8 @@ android {
         applicationId = "io.github.mrsantazos.mp4agif"
         minSdk = 29
         targetSdk = 36
-        versionCode = 19
-        versionName = "1.15"
+        versionCode = 20
+        versionName = "1.16"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     splits.abi {

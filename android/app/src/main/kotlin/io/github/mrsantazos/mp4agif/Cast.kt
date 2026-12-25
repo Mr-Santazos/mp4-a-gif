@@ -59,11 +59,12 @@ object Cast {
         devices = CastDevices(this.context) {}
         player = CastPlayer(object : CastPlayer.Source {
             override fun prepare(
-                item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, zoom: Zoom, done: (Result<CastReady>) -> Unit
-            ) = preparer.prepare(item, device, seconds, urgent, convert, zoom, done)
+                item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, look: Look, done: (Result<CastReady>) -> Unit
+            ) = preparer.prepare(item, device, seconds, urgent, convert, look, done)
             override fun cancel() = preparer.close()
             override val port get() = preparer.port
             override fun changed() = CastService.update()
+            override fun lookChanged() = save()
         })
         lists = CastLists(File(folder, "list.saved.json"))
         load()
@@ -183,7 +184,7 @@ object Cast {
         val good = items.filter { it.source.startsWith("content:") || File(it.source).exists() }
         if (good.isEmpty()) return "No hay nada que guardar."
         val old = lists.named(title)
-        val new = CastList(old?.id ?: newId(), title, good, player.seconds, player.repeat)
+        val new = CastList(old?.id ?: newId(), title, good.map(CastItem::copy), player.seconds, player.repeat)
         try {
             lists.put(new)
         } catch (e: Exception) {
@@ -202,7 +203,7 @@ object Cast {
         player.seconds = list.seconds
         player.repeat = list.repeat
         // nuevos, para no arrastrar los errores de la última vez
-        player.open(list.items.map { CastItem(it.id, it.kind, it.title, it.type, it.source) })
+        player.open(list.items.map(CastItem::copy))
         opened = id
         old.forEach(::discard)
         save()
@@ -228,7 +229,7 @@ object Cast {
     private fun unsaved(): Boolean {
         val now = player.list()
         val list = lists.get(opened) ?: return now.isNotEmpty()
-        return now.map { it.id } != list.items.map { it.id } || player.seconds != list.seconds || player.repeat != list.repeat
+        return now.map { it.id to it.look } != list.items.map { it.id to it.look } || player.seconds != list.seconds || player.repeat != list.repeat
     }
 
     private fun newId() = UUID.randomUUID().toString()
@@ -316,7 +317,7 @@ object Cast {
         return JSONObject().put("phase", s.phase.name.lowercase()).put("revision", s.revision)
             .put("item", s.item?.id ?: JSONObject.NULL).put("index", s.index).put("total", s.total)
             .put("time", s.time).put("duration", s.duration ?: JSONObject.NULL).put("volume", s.volume ?: JSONObject.NULL).put("volumeLimit", s.volumeLimit)
-            .put("zoom", JSONObject().put("scale", s.zoom.scale).put("x", s.zoom.x).put("y", s.zoom.y).put("busy", s.zooming).put("failed", s.zoomFailed))
+            .put("zoom", JSONObject().put("scale", s.zoom.scale).put("x", s.zoom.x).put("y", s.zoom.y).put("busy", s.changing).put("failed", s.changeFailed)).put("speed", s.speed)
             .put("message", s.message ?: JSONObject.NULL)
             .put("device", s.device?.takeIf { s.phase != CastPlayer.Phase.OFF }?.let(::device) ?: JSONObject.NULL)
             .put("last", lastDevice?.let(::device) ?: JSONObject.NULL)
@@ -329,7 +330,7 @@ object Cast {
     }
 
     fun describe(): String = JSONArray(player.list().map {
-        JSONObject().put("id", it.id).put("kind", it.kind).put("title", it.title).put("pending", it.pending).put("error", it.error ?: JSONObject.NULL)
+        JSONObject().put("id", it.id).put("kind", it.kind).put("title", it.title).put("pending", it.pending).put("zoom", it.look.zoom.scale).put("speed", it.look.speed).put("error", it.error ?: JSONObject.NULL)
     }).toString()
 
     /** path: el id, con «big/» delante para una más grande. */

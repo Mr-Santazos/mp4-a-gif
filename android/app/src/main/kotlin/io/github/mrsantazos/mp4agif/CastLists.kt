@@ -50,11 +50,15 @@ class CastLists(private val file: File) {
 
     companion object {
         fun jsonOf(items: List<CastItem>) = JSONArray(items.map {
-            JSONObject().put("id", it.id).put("kind", it.kind).put("title", it.title).put("type", it.type).put("source", it.source)
+            JSONObject().put("id", it.id).put("kind", it.kind).put("title", it.title).put("type", it.type).put("source", it.source).apply {
+                if (it.look.on) put("look", it.look.run { JSONObject().put("scale", zoom.scale).put("x", zoom.x).put("y", zoom.y).put("speed", speed) })
+            }
         })
 
         fun itemsOf(json: JSONArray) = (0 until json.length()).map(json::getJSONObject).map {
-            CastItem(it.getString("id"), it.getString("kind"), it.getString("title"), it.getString("type"), it.getString("source"))
+            CastItem(it.getString("id"), it.getString("kind"), it.getString("title"), it.getString("type"), it.getString("source")).apply {
+                it.optJSONObject("look")?.let { l -> look = Look(Zoom.of(l.getDouble("scale"), l.getDouble("x"), l.getDouble("y")), Look.speed(l.getDouble("speed"))) }
+            }
         }
     }
 }

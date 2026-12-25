@@ -21,7 +21,7 @@ import kotlin.math.ceil
 
 /** Deja cada cosa como la admite la tele: las fotos a su tamaño, los GIF en vídeo, y los vídeos tal cual si puede con ellos. */
 class CastPreparer(private val context: Context, private val folder: File) {
-    private class Job(val item: CastItem, val zoom: Zoom) {
+    private class Job(val item: CastItem, val look: Look) {
         @Volatile var cancelled = false
         @Volatile var process: Process? = null
 
@@ -48,12 +48,12 @@ class CastPreparer(private val context: Context, private val folder: File) {
     @Synchronized private fun server() = server ?: MediaServer().also { server = it }
 
     @Synchronized fun prepare(
-        item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, zoom: Zoom,
+        item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, look: Look,
         result: (Result<CastReady>) -> Unit
     ) {
-        // lo que se adelantaba para luego, o con un zoom que ya no es, no puede hacer esperar a lo que hace falta ya
-        if (urgent) jobs.filter { it.item !== item || it.zoom != zoom }.forEach(Job::cancel)
-        val job = Job(item, zoom)
+        // lo que se adelantaba para luego, o con un zoom o una velocidad que ya no son, no puede hacer esperar a lo que hace falta ya
+        if (urgent) jobs.filter { it.item !== item || it.look != look }.forEach(Job::cancel)
+        val job = Job(item, look)
         jobs += job
         worker.execute {
             val answer = runCatching {
@@ -99,8 +99,8 @@ class CastPreparer(private val context: Context, private val folder: File) {
         val item = job.item
         val dlna = device.dlna != null
         val basic = !dlna && isBasic(device.model)
-        val zoom = job.zoom
-        val key = if (zoom.on) "${item.id}-${zoom.key}" else item.id
+        val look = job.look
+        val key = if (look.on) "${item.id}-${look.key}" else item.id
         synchronized(this) { done[key] }?.let {
             val valid = when (item.kind) {
                 CastItem.ANIMATION -> it.seconds == seconds
@@ -116,15 +116,15 @@ class CastPreparer(private val context: Context, private val folder: File) {
         fun file(extension: String) = File(folder, "${item.id}-${++created}.$extension").also { files += it }
         try {
             val (content, type, converted) = when (item.kind) {
-                CastItem.IMAGE -> image(item, dlna, zoom, ::file)
+                CastItem.IMAGE -> image(item, dlna, look.zoom, ::file)
                 CastItem.ANIMATION -> animation(job, seconds, ::file)
-                else -> if (zoom.on) zoomedVideo(job, key, ::file) else video(job, basic, dlna, convert, ::file)
+                else -> if (look.on) changedVideo(job, key, basic, dlna, convert, ::file) else video(job, basic, dlna, convert, ::file)
             }
             val made = Done(CastReady("", type), files, seconds, converted, basic, dlna)
             contents[key] = content
             synchronized(this) { done.put(key, made) }?.files?.forEach(File::delete)
             // el anterior a este puede estar todavía en la tele
-            if (zoom.on) synchronized(this) { done.keys.filter { it.startsWith("${item.id}-z") } }.dropLast(2).forEach(::drop)
+            if (look.on) synchronized(this) { done.keys.filter { it.startsWith("${item.id}-z") } }.dropLast(2).forEach(::drop)
             return share(key, made)
         } catch (e: Throwable) {
             files.forEach(File::delete)
@@ -176,9 +176,9 @@ class CastPreparer(private val context: Context, private val folder: File) {
         val input = local(job, file)
         val once = file("mp4")
         var frames = 0
-        run(job, "ffmpeg", FfmpegArgs.animationForTv(input.path, once.path, job.zoom)) { line -> number(line, "frame=")?.let { frames = it.toInt() } }
+        run(job, "ffmpeg", FfmpegArgs.animationForTv(input.path, once.path, job.look)) { line -> number(line, "frame=")?.let { frames = it.toInt() } }
         // un GIF de una sola imagen es una foto
-        if (frames < 4) return image(job.item, true, job.zoom, file)
+        if (frames < 4) return image(job.item, true, job.look.zoom, file)
         // las vueltas enteras que hagan falta para que dure por lo menos ese tiempo
         val times = ceil(seconds * FfmpegArgs.TV_FPS / frames.toDouble()).toInt().coerceIn(1, MAX_LOOPS)
         if (times == 1) return Triple(MediaServer.FileContent(once), "video/mp4", true)
@@ -190,7 +190,7 @@ class CastPreparer(private val context: Context, private val folder: File) {
 
     // ---- vídeos ----
 
-    private class Tracks(val video: String?, val audio: String?, val width: Int, val height: Int, val seconds: Double)
+    private class Tracks(val video: String?, val audio: String?, val width: Int, val height: Int, val seconds: Double, val rate: Int)
 
     private fun video(job: Job, basic: Boolean, dlna: Boolean, convert: Boolean, file: (String) -> File): Triple<MediaServer.Content, String, Boolean> {
         val item = job.item
@@ -211,30 +211,40 @@ class CastPreparer(private val context: Context, private val folder: File) {
         return Triple(MediaServer.FileContent(out), "video/mp4", true)
     }
 
-    /** La tele no sabe acercar un vídeo: hay que volver a codificarlo entero, ya recortado. */
-    private fun zoomedVideo(job: Job, key: String, file: (String) -> File): Triple<MediaServer.Content, String, Boolean> {
+    /**
+     * La tele no sabe acercar un vídeo ni cambiarle la velocidad. Para el zoom hay que volver a codificarlo entero, ya
+     * recortado; para la velocidad casi siempre basta con cambiar los tiempos.
+     */
+    private fun changedVideo(job: Job, key: String, basic: Boolean, dlna: Boolean, convert: Boolean, file: (String) -> File): Triple<MediaServer.Content, String, Boolean> {
         Tools.prepare(context)
         val item = job.item
-        val seconds = runCatching { tracks(item) }.getOrNull()?.seconds ?: 0.0
+        val tracks = runCatching { tracks(item) }.getOrNull()
+        val speed = job.look.speed
+        val retime = !convert && !job.look.zoom.on && tracks != null && tracks.video in setOf("video/avc", "video/hevc") &&
+            plays(tracks.video, null, tracks.width, tracks.height, basic) && (!dlna || playsWithDlna(tracks.video, null)) &&
+            tracks.rate > 0 && tracks.rate * speed <= MAX_FPS
         val out = file("mp4")
         // ffmpeg no puede abrir los archivos de otras apps, pero sí leerlos de nuestro servidor: así no hay que copiar el vídeo cada vez
         val server = server()
         val name = "$key-origen"
         val input = if (item.isUri) "http://127.0.0.1:${server.port}" + server.share(name, content(item, file), "video/mp4") else item.source
         try {
-            encode(job, input, seconds, out)
+            val seconds = tracks?.seconds ?: 0.0
+            if (retime) run(job, "ffmpeg", FfmpegArgs.retimeForTv(input, speed, out.path), progressOf(item.id, seconds / speed)) else encode(job, input, seconds, out)
         } finally {
             server.unshare(name)
         }
-        return Triple(MediaServer.FileContent(out), "video/mp4", true)
+        return Triple(MediaServer.FileContent(out), "video/mp4", !retime)
     }
 
     private fun encode(job: Job, input: String, seconds: Double, out: File) {
-        val id = job.item.id
+        run(job, "ffmpeg", FfmpegArgs.forTv(probe(job, input), out.path, job.look), progressOf(job.item.id, seconds / job.look.speed))
+    }
+
+    /** seconds: lo que dura el resultado. */
+    private fun progressOf(id: String, seconds: Double): (String) -> Unit {
         progress = id to 0.0
-        run(job, "ffmpeg", FfmpegArgs.forTv(probe(job, input), out.path, job.zoom)) { line ->
-            number(line, "out_time_us=")?.let { if (seconds > 0) progress = id to (it / 1e6 / seconds).coerceIn(0.0, 1.0) }
-        }
+        return { line -> number(line, "out_time_us=")?.let { if (seconds > 0) progress = id to (it / 1e6 / seconds).coerceIn(0.0, 1.0) } }
     }
 
     private fun tracks(item: CastItem): Tracks {
@@ -248,7 +258,8 @@ class CastPreparer(private val context: Context, private val folder: File) {
             return Tracks(
                 video?.getString(MediaFormat.KEY_MIME), first("audio/")?.getString(MediaFormat.KEY_MIME),
                 size(MediaFormat.KEY_WIDTH), size(MediaFormat.KEY_HEIGHT),
-                video?.takeIf { it.containsKey(MediaFormat.KEY_DURATION) }?.getLong(MediaFormat.KEY_DURATION)?.div(1e6) ?: 0.0
+                video?.takeIf { it.containsKey(MediaFormat.KEY_DURATION) }?.getLong(MediaFormat.KEY_DURATION)?.div(1e6) ?: 0.0,
+                size(MediaFormat.KEY_FRAME_RATE)
             )
         } finally {
             extractor.release()
@@ -317,6 +328,8 @@ class CastPreparer(private val context: Context, private val folder: File) {
         private const val TAG = "CastPreparer"
         private const val WIDTH = 1920
         private const val HEIGHT = 1080
+        /** Las teles no pasan de aquí: por encima, hay que quitar imágenes. */
+        private const val MAX_FPS = 61
         private const val MAX_LOOPS = 500
         private const val MIN_SPACE = 1L shl 30
 

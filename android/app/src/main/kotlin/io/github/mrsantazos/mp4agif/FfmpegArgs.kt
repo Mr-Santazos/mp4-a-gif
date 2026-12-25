@@ -158,22 +158,37 @@ object FfmpegArgs {
     )
 
     /** Un MP4 que admite cualquier Chromecast: H.264 de hasta 1080p y 30 fps. */
-    fun forTv(input: Input, output: String, zoom: Zoom = Zoom.NONE): List<String> {
-        val filters = zoomed(zoom) + (if (input.hdr) toneMap(input) else emptyList()) + TV_SIZE + "format=yuv420p"
+    fun forTv(input: Input, output: String, look: Look = Look.PLAIN): List<String> {
+        val filters = looks(look) + (if (input.hdr) toneMap(input) else emptyList()) + TV_SIZE + "format=yuv420p"
         return COMMON + listOf("-i", input.path, "-map", "0:v:0", "-map", "0:a:0?", "-vf", filters.joinToString(","), "-fpsmax", "30") +
-            listOf("-c:v", "libx264", "-preset", if (zoom.on) "superfast" else "veryfast", "-crf", "21", "-maxrate", "10M", "-bufsize", "20M") + TV_LEVEL +
-            listOf("-c:a", "aac", "-b:a", "192k", "-ac", "2", "-map_metadata", "-1", "-movflags", "+faststart", "-f", "mp4", output)
+            listOf("-c:v", "libx264", "-preset", if (look.on) "superfast" else "veryfast", "-crf", "21", "-maxrate", "10M", "-bufsize", "20M") + TV_LEVEL +
+            tempo(look.speed) + listOf("-c:a", "aac", "-b:a", "192k", "-ac", "2", "-map_metadata", "-1", "-movflags", "+faststart", "-f", "mp4", output)
     }
 
-    private fun zoomed(zoom: Zoom) = if (zoom.on) listOf(zoom.filter()) else emptyList()
+    /** Cambia la velocidad sin tocar las imágenes, solo cuándo sale cada una. Tarda segundos aunque el vídeo sea largo. */
+    fun retimeForTv(input: String, speed: Double, output: String) =
+        COMMON + listOf("-i", input, "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy", "-bsf:v", "setts=ts=TS/${n(speed)}:duration=DURATION/${n(speed)}") +
+            tempo(speed) + listOf("-c:a", "aac", "-b:a", "192k", "-ac", "2", "-map_metadata", "-1", "-movflags", "+faststart", "-f", "mp4", output)
+
+    /** La velocidad del sonido, sin que las voces se vuelvan agudas o graves. Cada paso puede ir de la mitad al doble. */
+    private fun tempo(speed: Double): List<String> {
+        if (speed == 1.0) return emptyList()
+        val steps = ArrayList<Double>()
+        var left = speed
+        while (left > 2) { steps += 2.0; left /= 2 }
+        while (left < 0.5) { steps += 0.5; left /= 0.5 }
+        return listOf("-af", (steps + left).joinToString(",") { "atempo=${n(it)}" })
+    }
+
+    private fun looks(look: Look) = listOfNotNull(look.zoom.filter().takeIf { look.zoom.on }, "setpts=PTS/${n(look.speed)}".takeIf { look.fast })
 
     /** Lo mismo, si ya es H.264 y solo falla el tipo de archivo. */
     fun repackForTv(input: String, output: String) =
         COMMON + listOf("-i", input, "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-movflags", "+faststart", "-f", "mp4", output)
 
     /** Un GIF o PNG animado, una sola vuelta. */
-    fun animationForTv(input: String, output: String, zoom: Zoom = Zoom.NONE) =
-        COMMON + listOf("-i", input, "-vf", (zoomed(zoom) + "fps=$TV_FPS" + TV_SIZE + "format=yuv420p").joinToString(","), "-an") +
+    fun animationForTv(input: String, output: String, look: Look = Look.PLAIN) =
+        COMMON + listOf("-i", input, "-vf", (looks(look) + "fps=$TV_FPS" + TV_SIZE + "format=yuv420p").joinToString(","), "-an") +
             listOf("-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-maxrate", "12M", "-bufsize", "24M") + TV_LEVEL +
             listOf("-movflags", "+faststart", "-f", "mp4", output)
 
