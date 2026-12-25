@@ -92,6 +92,7 @@ class DlnaTest {
         player.play(tv.device)
         untilShown("a")
         until("por defecto") { tv.volume == 5 }
+        player.allowLoud()
         player.setVolume(0.12)
         until("a mano") { tv.volume == 12 }
         until("ha empezado") { player.state().duration != null }
@@ -171,6 +172,39 @@ class DlnaTest {
     }
 
     @Test
+    fun asksBeforeGoingLoud() {
+        player.add(listOf(item("a"), item("b")))
+        player.play(tv.device)
+        untilShown("a")
+        until("por defecto") { tv.volume == 5 }
+        player.setVolume(0.8)
+        until("tope") { tv.volume == 10 }
+        assertEquals(0.1, player.state().volume!!, 0.0)
+        player.allowLoud()
+        Thread.sleep(1500)
+        assertEquals(10, tv.volume) // aceptar no lo sube
+        player.setVolume(0.3)
+        until("aceptado") { tv.volume == 30 }
+        // al bajar del tope, vuelve a hacer falta
+        player.setVolume(0.06)
+        player.setVolume(0.5)
+        until("otra vez el tope") { tv.volume == 10 }
+        player.allowLoud()
+        player.stop()
+        player.play(tv.device)
+        until("otra vez") { player.state().phase == Phase.PLAYING }
+        player.setVolume(1.0)
+        until("tope al volver a empezar") { tv.volume == 10 }
+        // subido con el mando: desde la app no se pasa de ahí
+        Thread.sleep(5000)
+        tv.volume = 14
+        until("mando") { player.state().volume == 0.14 }
+        player.setVolume(0.9)
+        assertEquals(0.14, player.state().volume!!, 0.0)
+        assertTrue(tv.maxVolume <= 30)
+    }
+
+    @Test
     fun respectsTheRemote() {
         player.add(listOf(item("a"), item("b")))
         player.play(tv.device)
@@ -207,6 +241,14 @@ class DlnaTest {
         until("seguir") { tv.state == "PLAYING" }
         player.seek(30.0)
         until("salto") { tv.time == 30 }
+        player.jump(10.0)
+        player.jump(10.0)
+        until("dos saltos") { tv.time in 50..51 }
+        player.jump(10.0)
+        until("sin pasar del final") { tv.time == 59 }
+        repeat(7) { player.jump(-10.0) }
+        until("hasta el principio") { tv.time == 0 }
+        player.allowLoud()
         player.setVolume(0.55)
         until("volumen") { tv.volume == 55 }
         player.next()

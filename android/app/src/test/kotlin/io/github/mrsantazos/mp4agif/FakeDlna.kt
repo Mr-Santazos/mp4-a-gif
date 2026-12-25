@@ -19,6 +19,8 @@ class FakeDlna : AutoCloseable {
     @Volatile var state = "NO_MEDIA_PRESENT"
     @Volatile var time = 0
     @Volatile var volume = 20
+    /** El más alto que se le ha pedido. */
+    @Volatile var maxVolume = 0
     /** Pone este volumen ella sola cada vez que empieza algo. */
     @Volatile var ownVolume: Int? = null
     private var url = ""
@@ -97,7 +99,7 @@ class FakeDlna : AutoCloseable {
             "Pause" -> state = "PAUSED_PLAYBACK"
             "Stop" -> state = "STOPPED"
             "Seek" -> time = DlnaConnection.secondsOf(value("Target"))!!.toInt()
-            "SetVolume" -> volume = value("DesiredVolume").toInt()
+            "SetVolume" -> { volume = value("DesiredVolume").toInt(); maxVolume = maxOf(maxVolume, volume) }
             "GetVolume" -> out = "<CurrentVolume>$volume</CurrentVolume>"
             "GetTransportInfo" -> out = "<CurrentTransportState>$state</CurrentTransportState><CurrentTransportStatus>OK</CurrentTransportStatus>"
             "GetPositionInfo" -> out = "<TrackDuration>0:01:00</TrackDuration><RelTime>${DlnaConnection.clock(time.toDouble())}</RelTime>"

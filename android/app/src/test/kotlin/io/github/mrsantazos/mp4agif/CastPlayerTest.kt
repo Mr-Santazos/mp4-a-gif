@@ -154,6 +154,7 @@ class CastPlayerTest {
         until("pausa") { cast.messages.last().getString("type") == "PAUSE" && player.state().phase == Phase.PAUSED }
         player.seek(30.0)
         until("salto") { cast.messages.last().optDouble("currentTime") == 30.0 }
+        player.allowLoud()
         player.setVolume(0.7)
         until("volumen") { cast.messages.last().optJSONObject("volume")?.getDouble("level") == 0.7 }
         player.next()
