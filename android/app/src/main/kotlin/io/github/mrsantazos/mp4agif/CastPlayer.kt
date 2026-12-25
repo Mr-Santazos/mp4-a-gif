@@ -14,6 +14,10 @@ class CastItem(val id: String, val kind: String, val title: String, val type: St
     @Volatile var error: String? = null
     /** Todavía se está descargando. */
     @Volatile var pending = false
+    /** Con qué zoom y a qué velocidad se enseña. Se guarda con la lista. */
+    @Volatile var look = Look.PLAIN
+
+    fun copy() = CastItem(id, kind, title, type, source).also { it.look = look }
 
     companion object {
         const val VIDEO = "video"
@@ -32,14 +36,16 @@ class CastPlayer(private val source: Source) {
         /**
          * Deja algo listo para la tele y avisa con done, desde cualquier hilo.
          * seconds: cuánto tiene que durar por lo menos un GIF, a base de vueltas enteras. urgent: hace falta ya. convert: la tele no ha podido con el original.
-         * Lo urgente deja sin efecto lo que se estuviera preparando de otra cosa o con otro zoom.
+         * Lo urgente deja sin efecto lo que se estuviera preparando de otra cosa, o de otra forma.
          */
-        fun prepare(item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, zoom: Zoom, done: (Result<CastReady>) -> Unit)
+        fun prepare(item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, look: Look, done: (Result<CastReady>) -> Unit)
         /** Ya no hace falta nada de lo que se estuviera preparando. */
         fun cancel()
         val port: Int
         /** Ha cambiado algo que se enseña. */
         fun changed()
+        /** Ha cambiado el zoom o la velocidad de algo de la lista. */
+        fun lookChanged() = Unit
     }
 
     enum class Phase { OFF, CONNECTING, PREPARING, LOADING, PLAYING, BUFFERING, PAUSED }
@@ -48,7 +54,7 @@ class CastPlayer(private val source: Source) {
     data class State(
         val phase: Phase, val device: CastDevice?, val item: CastItem?, val index: Int, val total: Int,
         val time: Double, val duration: Double?, val volume: Double?, val message: String?, val revision: Int,
-        val zoom: Zoom, val zooming: Boolean, val zoomFailed: Boolean,
+        val zoom: Zoom, val speed: Double, val changing: Boolean, val changeFailed: Boolean,
         /** Hasta dónde se puede subir el volumen sin aceptar el aviso. */
         val volumeLimit: Double,
     )
@@ -68,13 +74,13 @@ class CastPlayer(private val source: Source) {
     private var turn = 0
     /** La dirección de lo último que se ha mandado. */
     private var sent = ""
-    /** El de lo que se está viendo: al pasar a otra cosa se quita. */
-    private var zoom = Zoom.NONE
-    /** Se está preparando el nuevo zoom; mientras, la tele sigue con lo que tenía. */
-    private var zooming = false
-    private var zoomFailed = false
-    private var zoomTurn = 0
-    /** Estaba en pausa al cambiar el zoom. */
+    /** Cómo es lo que hay en la tele, que puede no ser aún lo que se ha pedido. */
+    private var shownLook = Look.PLAIN
+    /** Se está preparando otro zoom u otra velocidad; mientras, la tele sigue con lo que tenía. */
+    private var changing = false
+    private var changeFailed = false
+    private var changeTurn = 0
+    /** Estaba en pausa al hacer el cambio. */
     private var pauseNext = false
     private var failures = 0
     private var retries = 0
@@ -116,7 +122,7 @@ class CastPlayer(private val source: Source) {
     @Synchronized fun list(): List<CastItem> = items.toList()
 
     @Synchronized fun state() = State(
-        phase, device, current, items.indexOf(current), items.size, position(), duration, volume.takeIf { hasVolume }, message, revision, zoom, zooming, zoomFailed, volumeLimit()
+        phase, device, current, items.indexOf(current), items.size, position(), duration, volume.takeIf { hasVolume }, message, revision, (current?.look ?: Look.PLAIN).zoom, (current?.look ?: Look.PLAIN).speed, changing, changeFailed, volumeLimit()
     )
 
     @Synchronized fun add(new: List<CastItem>) {
@@ -138,6 +144,7 @@ class CastPlayer(private val source: Source) {
         if (index < 0) return false
         items[index] = new
         new.pending = false
+        new.look = old.look
         if (current === old) current = new
         listChanged()
         return true
@@ -247,37 +254,56 @@ class CastPlayer(private val source: Source) {
         seek((position() + by).coerceAtMost(end).coerceAtLeast(0.0))
     }
 
-    /** Acerca lo que se está viendo. La tele no cambia hasta que está listo, y sigue por donde iba. */
-    @Synchronized fun zoom(to: Zoom) {
+    /** Acerca lo que se está viendo. */
+    @Synchronized fun zoom(to: Zoom) = change { it.copy(zoom = to) }
+
+    /** Cambia la velocidad del vídeo o GIF que se está viendo. */
+    @Synchronized fun speed(to: Double) {
+        if (!still) change { it.copy(speed = Look.speed(to)) }
+    }
+
+    /** La tele no cambia hasta que está listo, y sigue por donde iba. El elemento se queda así para las próximas veces. */
+    private fun change(how: (Look) -> Look) {
         val item = current ?: return
         val on = device ?: return
-        if (phase == Phase.OFF || phase == Phase.CONNECTING || to == zoom && !zoomFailed) return
-        val before = zoom
-        zoom = to
-        zoomFailed = false
-        if (phase == Phase.PREPARING) return start(item, time)
-        val mine = ++zoomTurn
-        zooming = true
+        val look = how(item.look)
+        if (phase == Phase.OFF || phase == Phase.CONNECTING || look == item.look && !changeFailed) return
+        val at = sourceTime()
+        setLook(item, look)
+        changeFailed = false
+        if (phase == Phase.PREPARING) return start(item, at)
+        val mine = ++changeTurn
+        changing = true
         stopTimer() // que la foto no se vaya mientras se le hace zoom
         source.changed()
-        source.prepare(item, on, loopsFor(item), urgent = true, convert = item.id in converted, zoom = to) { result ->
+        source.prepare(item, on, loopsFor(item), urgent = true, convert = item.id in converted, look = look) { result ->
             synchronized(this) {
-                if (zoomTurn != mine) return@prepare
-                zooming = false
+                if (changeTurn != mine) return@prepare
+                changing = false
                 val media = result.getOrNull()
                 if (media == null) {
-                    zoom = before
-                    zoomFailed = true
+                    setLook(item, shownLook)
+                    changeFailed = true
                     if (still && phase == Phase.PLAYING) startTimer()
                     return@prepare source.changed()
                 }
                 pauseNext = phase == Phase.PAUSED || pauseNext && phase == Phase.LOADING
-                turn++
                 // un GIF vuelve a empezar, para que se vea entero
-                show(item, media, if (item.kind == CastItem.VIDEO) position() else 0.0)
+                val from = if (item.kind == CastItem.VIDEO) sourceTime() else 0.0
+                turn++
+                show(item, media, from)
             }
         }
     }
+
+    private fun setLook(item: CastItem, look: Look) {
+        item.look = look
+        listChanged()
+        source.lookChanged()
+    }
+
+    /** Por dónde va en el original, que con otra velocidad no es lo que dice la tele. */
+    private fun sourceTime() = position() * shownLook.speed
 
     /** Sin haber aceptado el aviso, no pasa de [LOUD], o de lo que ya tenga si se ha subido con el mando. */
     private fun volumeLimit() = if (loud) 1.0 else maxOf(LOUD, volume)
@@ -334,8 +360,8 @@ class CastPlayer(private val source: Source) {
         phase = Phase.OFF
         current = null
         loud = false
-        endZoom()
-        zoom = Zoom.NONE
+        endChange()
+        shownLook = Look.PLAIN
         duration = null
         hold(0.0)
         message = why
@@ -388,20 +414,21 @@ class CastPlayer(private val source: Source) {
         later(RETRY_SECONDS) { if (turn == mine) connect(to) }
     }
 
+    /** at: por dónde empezar, en el original. */
     private fun start(item: CastItem, at: Double = 0.0) {
         val to = device ?: return
         val mine = ++turn
         stopTimer()
-        endZoom()
-        if (item.id != current?.id) zoom = Zoom.NONE
+        endChange()
         current = item
         still = item.kind == CastItem.IMAGE
         phase = Phase.PREPARING
         duration = null
-        hold(at)
+        shownLook = item.look
+        hold(at / shownLook.speed)
         source.changed()
         if (item.pending) return failed("Todavía se está descargando.")
-        source.prepare(item, to, loopsFor(item), urgent = true, convert = item.id in converted, zoom = zoom) { result ->
+        source.prepare(item, to, loopsFor(item), urgent = true, convert = item.id in converted, look = shownLook) { result ->
             synchronized(this) {
                 if (turn != mine) return@prepare
                 val media = result.getOrElse { return@prepare failed((it as? IOException)?.message ?: "No se ha podido abrir.") }
@@ -410,16 +437,19 @@ class CastPlayer(private val source: Source) {
         }
     }
 
-    private fun endZoom() {
-        zoomTurn++
-        zooming = false
-        zoomFailed = false
+    private fun endChange() {
+        changeTurn++
+        changing = false
+        changeFailed = false
         pauseNext = false
     }
 
-    private fun show(item: CastItem, media: CastReady, at: Double) {
+    private fun show(item: CastItem, media: CastReady, from: Double) {
         val link = connection ?: return
         val mine = turn
+        shownLook = item.look
+        val at = from / shownLook.speed
+        duration = null
         hold(at)
         phase = Phase.LOADING
         still = media.type.startsWith("image/") // también un GIF de una sola imagen
@@ -498,7 +528,7 @@ class CastPlayer(private val source: Source) {
         // se adelanta lo siguiente, para que no haya esperas entre uno y otro
         val to = device
         if (next != null && next !== current && !next.pending && to != null) {
-            source.prepare(next, to, loopsFor(next), urgent = false, convert = next.id in converted, zoom = Zoom.NONE) {}
+            source.prepare(next, to, loopsFor(next), urgent = false, convert = next.id in converted, look = next.look) {}
         }
     }
 
@@ -512,7 +542,7 @@ class CastPlayer(private val source: Source) {
             poll?.cancel(false)
             poll = clock.scheduleWithFixedDelay({ link.askState() }, POLL_SECONDS, POLL_SECONDS, TimeUnit.SECONDS)
             val item = current?.takeIf { it in items } ?: items.firstOrNull()
-            if (item == null) stop() else start(item, if (item.kind == CastItem.VIDEO) time else 0.0)
+            if (item == null) stop() else start(item, if (item.kind == CastItem.VIDEO) time * shownLook.speed else 0.0)
         }
 
         override fun onMedia(link: TvLink, url: String, state: MediaState) = mine(link) {
@@ -523,7 +553,7 @@ class CastPlayer(private val source: Source) {
                 if (phase != Phase.LOADING) return@mine
                 phase = if (pauseNext) Phase.PAUSED else Phase.PLAYING
                 pauseNext = false
-                if (zooming) return@mine source.changed() // ya se está preparando otro
+                if (changing) return@mine source.changed() // ya se está preparando otro
                 if (phase == Phase.PLAYING) startTimer()
                 shown()
                 return@mine source.changed()
@@ -546,7 +576,7 @@ class CastPlayer(private val source: Source) {
                     pauseNext = false
                     pause()
                 }
-                if (!zooming) shown()
+                if (!changing) shown()
             }
             source.changed()
         }

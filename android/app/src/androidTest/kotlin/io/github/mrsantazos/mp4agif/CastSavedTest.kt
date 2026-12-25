@@ -58,6 +58,15 @@ class CastSavedTest {
         assertEquals(first, state.getString("opened"))
         val (a, b) = files()
 
+        // cambiar el zoom de lo que está puesto no toca lo guardado hasta que se guarda
+        Cast.player.list()[0].look = Look(Zoom.of(2.0, 0.5, 0.5), 1.5)
+        assertTrue(state.getBoolean("unsaved"))
+        assertTrue(Cast.openList(first))
+        assertEquals(Look.PLAIN, Cast.player.list()[0].look)
+        Cast.player.list()[0].look = Look(Zoom.of(2.0, 0.5, 0.5), 1.5)
+        assertNull(Cast.saveList(name))
+        assertFalse(state.getBoolean("unsaved"))
+
         // vaciar o quitar no toca lo guardado
         Cast.remove(Cast.player.list()[0].id)
         assertTrue(state.getBoolean("unsaved"))
@@ -71,6 +80,7 @@ class CastSavedTest {
         val c = files().single()
         assertTrue(Cast.openList(first))
         assertEquals(listOf("a", "b"), titles)
+        assertEquals(listOf(Look(Zoom.of(2.0, 0.5, 0.5), 1.5), Look.PLAIN), Cast.player.list().map { it.look })
         assertEquals(20, state.getInt("seconds"))
         assertTrue(state.getBoolean("repeat"))
         assertFalse(c.exists())

@@ -18,7 +18,7 @@ class CastPlayerTest {
     private val prepared = ArrayList<String>()
     private val player = CastPlayer(object : CastPlayer.Source {
         override fun prepare(
-            item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, zoom: Zoom, done: (Result<CastReady>) -> Unit
+            item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, look: Look, done: (Result<CastReady>) -> Unit
         ) {
             synchronized(prepared) { prepared += item.id + if (urgent) "" else " (adelantado)" }
             if (item.title == "roto") return done(Result.failure(IOException("roto")))

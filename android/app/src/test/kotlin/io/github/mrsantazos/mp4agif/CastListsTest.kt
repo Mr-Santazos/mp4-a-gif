@@ -30,6 +30,13 @@ class CastListsTest {
     }
 
     @Test
+    fun remembersZoomAndSpeed() {
+        val look = Look(Zoom.of(2.0, 0.3, 0.7), 1.5)
+        CastLists(file).put(list("1", "Verano", "a", "b").apply { items[0].look = look })
+        assertEquals(listOf(look, Look.PLAIN), CastLists(file).get("1")!!.items.map { it.look })
+    }
+
+    @Test
     fun replacesAndRemoves() {
         val lists = CastLists(file)
         lists.put(list("1", "Verano", "a", "b"))

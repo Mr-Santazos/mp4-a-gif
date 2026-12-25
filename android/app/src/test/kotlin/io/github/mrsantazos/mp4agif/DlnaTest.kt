@@ -17,13 +17,13 @@ class DlnaTest {
     private val asked = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val player = CastPlayer(object : CastPlayer.Source {
         override fun prepare(
-            item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, zoom: Zoom, done: (Result<CastReady>) -> Unit
+            item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, look: Look, done: (Result<CastReady>) -> Unit
         ) {
-            if (zoom == broken) return done(Result.failure(java.io.IOException("no")))
-            val text = (item.title + (if (convert) " convertido" else "") + if (zoom.on) " x${zoom.scale}" else "").toByteArray()
+            if (look.zoom == broken) return done(Result.failure(java.io.IOException("no")))
+            val text = (item.title + (if (convert) " convertido" else "") + (if (look.zoom.on) " x${look.zoom.scale}" else "") + if (look.fast) " a ${look.speed}" else "").toByteArray()
             asked[item.title] = seconds
             val type = if (item.kind == CastItem.IMAGE || item.title == "gif fijo") "image/jpeg" else "video/mp4"
-            done(Result.success(CastReady(server.share(item.id + zoom.key, object : MediaServer.Content {
+            done(Result.success(CastReady(server.share(item.id + look.key, object : MediaServer.Content {
                 override val length = text.size.toLong()
                 override fun open(from: Long) = ByteArrayInputStream(text, from.toInt(), text.size)
             }, type), type)))
@@ -145,8 +145,10 @@ class DlnaTest {
         player.zoom(Zoom.of(3.0, 0.5, 0.5))
         until("más zoom") { tv.shown.last() == "foto x3.0" && player.state().phase == Phase.PAUSED }
         player.resume()
-        until("tenía que pasar") { tv.shown.last() == "b" }
-        assertEquals(Zoom.NONE, player.state().zoom) // lo siguiente va sin zoom
+        until("tenía que pasar") { tv.shown.last() == "b" && player.state().phase == Phase.PLAYING }
+        assertEquals(Zoom.NONE, player.state().zoom) // cada uno tiene el suyo
+        player.next()
+        until("en la otra vuelta, con su zoom") { tv.shown.last() == "foto x3.0" }
     }
 
     @Test
@@ -158,7 +160,7 @@ class DlnaTest {
         player.seek(30.0)
         until("salto") { tv.time == 30 }
         player.zoom(broken)
-        until("fallo") { player.state().zoomFailed }
+        until("fallo") { player.state().changeFailed }
         assertEquals(listOf("a"), tv.shown) // sigue con lo que tenía
         assertEquals(Zoom.NONE, player.state().zoom)
         player.zoom(Zoom.of(2.0, 0.5, 0.5))
@@ -202,6 +204,38 @@ class DlnaTest {
         player.setVolume(0.9)
         assertEquals(0.14, player.state().volume!!, 0.0)
         assertTrue(tv.maxVolume <= 30)
+    }
+
+    @Test
+    fun changesTheSpeedWhereItWas() {
+        player.repeat = true
+        player.add(listOf(item("a"), item("b")))
+        player.play(tv.device)
+        untilShown("a")
+        until("ha empezado") { player.state().duration != null }
+        player.seek(20.0)
+        until("salto") { tv.time == 20 }
+        player.speed(2.0)
+        untilShown("a", "a a 2.0")
+        until("al doble, el mismo momento llega en la mitad") { tv.time in 10..12 }
+        player.zoom(Zoom.of(3.0, 0.5, 0.5)) // se suman
+        untilShown("a", "a a 2.0", "a x3.0 a 2.0")
+        until("sigue por donde iba") { tv.time in 10..14 }
+        player.zoom(Zoom.NONE)
+        until("sin zoom") { tv.shown.last() == "a a 2.0" && player.state().phase == Phase.PLAYING }
+        until("sigue") { tv.time in 10..17 }
+        player.speed(0.5)
+        until("a la mitad") { tv.shown.last() == "a a 0.5" && tv.time in 40..70 }
+        player.next()
+        until("el siguiente, a la normal") { tv.shown.last() == "b" && player.state().phase == Phase.PLAYING }
+        assertEquals(1.0, player.state().speed, 0.0)
+        player.next()
+        until("cada uno recuerda la suya") { tv.shown.last() == "a a 0.5" }
+        player.stop()
+        player.play(tv.device)
+        until("al volver a empezar, también") { tv.shown.last() == "a a 0.5" && player.state().phase == Phase.PLAYING }
+        player.speed(1.0)
+        until("se puede quitar") { tv.shown.last() == "a" }
     }
 
     @Test
