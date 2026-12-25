@@ -211,6 +211,11 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
 .tpos{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;font-size:15px;color:var(--mute);font-variant-numeric:tabular-nums}
 #thave,#mhave{display:grid;gap:10px;margin-top:20px}
 #tzoom{display:grid;gap:10px}
+.jump{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#tloud{width:min(420px,calc(100vw - 32px));padding:20px;border:0;border-radius:14px;background:var(--card);color:var(--ink)}
+#tloud::backdrop{background:rgba(0,0,0,.7)}
+#tloud h2{font-size:24px;margin:0 0 8px}
+#tloud .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
 #tzpad{position:relative;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;touch-action:none;cursor:move}
 #tzimg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
 #tzwin{position:absolute;box-sizing:border-box;border:2px solid #fff;border-radius:3px;box-shadow:0 0 0 999px rgba(0,0,0,.6)}
@@ -263,6 +268,8 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.400 0l3-3A4.5 4.5 0 0 0 13 4.600l-1 1M14 10a4.5 4.5 0 0 0-6.400 0l-3 3A4.5 4.5 0 0 0 11 19.400l1-1"/></symbol>
   <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
   <symbol id="i-fast" viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z" fill="currentColor"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M12 6l-6 6 6 6M19 6l-6 6 6 6"/></symbol>
+  <symbol id="i-fwd" viewBox="0 0 24 24"><path d="M12 6l6 6-6 6M5 6l6 6-6 6"/></symbol>
   <symbol id="i-cast" viewBox="0 0 24 24"><path d="M3 8V6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5H14M3 12a7 7 0 0 1 7 7M3 16a3 3 0 0 1 3 3"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4" stroke-linecap="butt"/></symbol>
@@ -343,6 +350,7 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
     <b id="ttitle"></b>
     <div class="bar hide" id="tprep"><i></i></div>
     <div class="tpos" id="tposw"><span id="tpos0"></span><input class="sl" type="range" id="tpos" min="0" max="1" step="any" value="0" aria-label="Momento del vídeo"><span id="tpos1"></span></div>
+    <div class="jump" id="tjump"><button id="tback"><svg class="ic"><use href="#i-back"/></svg>10 s atrás</button><button id="tfwd">10 s adelante<svg class="ic"><use href="#i-fwd"/></svg></button></div>
     <div class="keys">
       <button id="tprev" aria-label="Anterior"><svg class="ic"><use href="#i-prev"/></svg></button>
       <button id="tpause" class="go" aria-label="Pausar"><svg class="ic"><use href="#i-pause"/></svg></button>
@@ -350,6 +358,11 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
       <button id="tstop" aria-label="Parar"><svg class="ic"><use href="#i-stop"/></svg></button>
     </div>
     <label class="tpos" id="tvolw"><span>Volumen</span><input class="sl" type="range" id="tvol" min="0" max="1" step="any" aria-label="Volumen de la tele"><span id="tvolt"></span></label>
+    <dialog id="tloud" aria-labelledby="tloudh">
+      <h2 id="tloudh">Volumen alto</h2>
+      <p id="tloudt"></p>
+      <div class="two"><button class="go" id="tloudno"></button><button id="tloudok">Permitir más</button></div>
+    </dialog>
     <div id="tzoom">
       <label class="tpos"><span>Zoom</span><input class="sl" type="range" id="tz" min="1" max="5" step="0.25" value="1" aria-label="Zoom en la tele"><span id="tzt"></span></label>
       <div id="tzpad" class="hide" role="group" aria-label="Zona que se ve en la tele"><img id="tzimg" alt=""><i id="tzwin" tabindex="0" role="button" aria-label="Zona ampliada: muévela con las flechas"></i></div>
@@ -1193,7 +1206,7 @@ function renderTele(){
   $('tstate').textContent=p==='connecting'?`Conectando con ${s.device.name}…`:p==='preparing'?(prep===null?'Preparándolo para la tele…':`Convirtiendo el vídeo para que la tele lo admita… ${Math.round(prep*100)} %`)
     :p==='loading'||p==='buffering'?(s.device.dlna?'Cargando en la tele… Si te pregunta si dejas conectar el móvil, acepta con el mando.':'Cargando en la tele…'):`${p==='paused'?'En pausa':'En '+s.device.name} · ${s.index+1} de ${s.total}`;
   $('ttitle').textContent=it?it.title:'';progIn('tprep')(p==='preparing'?prep:null);
-  const seek=video&&s.duration>0&&/playing|paused|buffering/.test(p);$('tposw').classList.toggle('hide',!seek);
+  const seek=video&&s.duration>0&&/playing|paused|buffering/.test(p);for(const b of['tposw','tjump'])$(b).classList.toggle('hide',!seek);
   if(seek&&!tdrag){$('tpos').max=s.duration;$('tpos').value=s.time;$('tpos0').textContent=clock(s.time);$('tpos1').textContent=clock(s.duration);paintSl($('tpos'))}
   renderZoom(s,it,video,p);
   const paused=p==='paused',P=$('tpause');P.disabled=!/playing|paused|buffering/.test(p);P.setAttribute('aria-label',paused?'Seguir':'Pausar');P.querySelector('use').setAttribute('href',paused?'#i-play':'#i-pause');
@@ -1264,6 +1277,7 @@ if(native){
   $('tpause').onclick=()=>{native.castControl(tele.phase==='paused'?'resume':'pause');refreshTele()};
   $('tprev').onclick=()=>{native.castControl('previous');refreshTele()};$('tnext').onclick=()=>{native.castControl('next');refreshTele()};
   $('tstop').onclick=()=>{native.castControl('stop');refreshTele()};
+  $('tback').onclick=()=>{native.castJump(-10);refreshTele()};$('tfwd').onclick=()=>{native.castJump(10);refreshTele()};
   $('tz').oninput=()=>{tzhold=true;tz.scale=+$('tz').value;tzClamp();paintZoom()};
   $('tz').onchange=()=>{tz.scale=+$('tz').value;tzhold=false;sendZoom()};
   $('tzimg').onload=()=>{if(!tzhold)paintZoom()};
@@ -1289,9 +1303,14 @@ if(native){
   $('tsecs').onchange=$('trep').onchange=()=>native.castOptions(+$('tsecs').value,$('trep').checked);
   $('tpos').oninput=()=>{tdrag=true;$('tpos0').textContent=clock(+$('tpos').value);paintSl($('tpos'))};
   $('tpos').onchange=()=>{native.castSeek(+$('tpos').value);tdrag=false};
-  let sent=0;const vol=()=>{sent=Date.now();native.castVolume(+$('tvol').value)};
-  $('tvol').oninput=()=>{tvolAt=Date.now();$('tvolt').textContent=Math.round($('tvol').value*100)+' %';paintSl($('tvol'));if(tvolAt-sent>200)vol()};
-  $('tvol').onchange=()=>{tvolAt=Date.now();vol()};
+  let sent=0,over=0;const vol=()=>{sent=Date.now();native.castVolume(+$('tvol').value)};
+  // la barra no pasa del tope mientras se arrastra; al soltarla se pregunta (la app tampoco deja: CastPlayer.kt)
+  // con un plazo, porque si la barra ya estaba en el tope no avisa al soltarla
+  const capVol=()=>{const l=tele.volumeLimit;if(+$('tvol').value>l+.004){$('tvol').value=l;clearTimeout(over);over=setTimeout(askLoud,350)}};
+  const askLoud=()=>{clearTimeout(over);over=0;if($('tloud').open)return;const n=Math.round(tele.volumeLimit*100);$('tloudt').textContent=`Vas a pasar del ${n} %. Si lo permites, podrás subirlo con la barra.`;$('tloudno').textContent=`Dejar en ${n} %`;$('tloud').showModal()};
+  $('tloudno').onclick=()=>$('tloud').close();$('tloudok').onclick=()=>{native.castAllowLoud();$('tloud').close();refreshTele()};
+  $('tvol').oninput=()=>{tvolAt=Date.now();capVol();$('tvolt').textContent=Math.round($('tvol').value*100)+' %';paintSl($('tvol'));if(tvolAt-sent>200)vol()};
+  $('tvol').onchange=()=>{tvolAt=Date.now();capVol();vol();if(over)askLoud()};
   $('ocast').onclick=()=>{const c=clips[active];if(!c)return;const ok=native.castAdd(c.file.source,c.name),m=$('omsg');m.className=ok?'sum':'warn';m.textContent=ok?'Añadido a la lista de la pestaña «Tele».':'No se ha podido añadir a la lista.'};
   $('rcast').onclick=()=>{if(!result)return;const ok=native.castAdd(result.id,outName()),m=$('dlmsg');m.className=ok?'sum':'warn';m.textContent=ok?'Añadido a la lista de la pestaña «Tele».':'No se ha podido añadir a la lista.'};
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&teleOpen()){native.castSearch(true);followTele()}});
@@ -1387,7 +1406,7 @@ if(native){
   $('mcast').onclick=()=>{if(!merged)return;const ok=native.castAdd(merged.id,merged.name),m=$('mdlmsg');m.className=ok?'sum':'warn';m.textContent=ok?'Añadido a la lista de la pestaña «Tele».':'No se ha podido añadir a la lista.'};
 }
 // Botón Atrás del móvil. Devuelve true si ha hecho algo
-window.goBack=()=>{const b=document.querySelector('.fsw.fs .fsx');if(b)b.click();else if($('pvideo').classList.contains('hide'))showTab('video');else return false;return true};
+window.goBack=()=>{if($('tloud').open){$('tloud').close();return true}const b=document.querySelector('.fsw.fs .fsx');if(b)b.click();else if($('pvideo').classList.contains('hide'))showTab('video');else return false;return true};
 
 // Enlace compartido desde otra app (Android); también lo llama MainActivity si la app ya estaba abierta
 window.takeSharedLink=()=>{const u=native&&native.takeSharedLink();if(!u)return;if(teleOpen()){$('turl').value=u;tsay('Elige si quieres añadir el vídeo o las fotos de ese enlace.');return}if(photosOpen()){$('furl').value=u;searchPhotos();return}showTab('video');if(link){lsay('Espera a que termine el vídeo en curso y vuelve a compartir el enlace.',true);return}$('lurl').value=u;addLink(true)};

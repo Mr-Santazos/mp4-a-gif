@@ -315,7 +315,7 @@ object Cast {
         val found = found()
         return JSONObject().put("phase", s.phase.name.lowercase()).put("revision", s.revision)
             .put("item", s.item?.id ?: JSONObject.NULL).put("index", s.index).put("total", s.total)
-            .put("time", s.time).put("duration", s.duration ?: JSONObject.NULL).put("volume", s.volume ?: JSONObject.NULL)
+            .put("time", s.time).put("duration", s.duration ?: JSONObject.NULL).put("volume", s.volume ?: JSONObject.NULL).put("volumeLimit", s.volumeLimit)
             .put("zoom", JSONObject().put("scale", s.zoom.scale).put("x", s.zoom.x).put("y", s.zoom.y).put("busy", s.zooming).put("failed", s.zoomFailed))
             .put("message", s.message ?: JSONObject.NULL)
             .put("device", s.device?.takeIf { s.phase != CastPlayer.Phase.OFF }?.let(::device) ?: JSONObject.NULL)

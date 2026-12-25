@@ -273,6 +273,8 @@ class MainActivity : Activity() {
         /** x e y: el centro de lo que se ve, de 0 a 1 en la imagen. */
         @JavascriptInterface fun castZoom(scale: Double, x: Double, y: Double) = Cast.player.zoom(Zoom.of(scale, x, y))
         @JavascriptInterface fun castVolume(level: Double) = Cast.player.setVolume(level)
+        @JavascriptInterface fun castJump(seconds: Double) = Cast.player.jump(seconds)
+        @JavascriptInterface fun castAllowLoud() = Cast.player.allowLoud()
         @JavascriptInterface fun castMove(id: String, by: Int) = Cast.player.move(id, by)
         @JavascriptInterface fun castRemove(id: String) = Cast.remove(id)
         @JavascriptInterface fun castClear() = Cast.clear()

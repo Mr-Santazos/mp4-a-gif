@@ -49,6 +49,8 @@ class CastPlayer(private val source: Source) {
         val phase: Phase, val device: CastDevice?, val item: CastItem?, val index: Int, val total: Int,
         val time: Double, val duration: Double?, val volume: Double?, val message: String?, val revision: Int,
         val zoom: Zoom, val zooming: Boolean, val zoomFailed: Boolean,
+        /** Hasta dónde se puede subir el volumen sin aceptar el aviso. */
+        val volumeLimit: Double,
     )
 
     private val items = ArrayList<CastItem>()
@@ -80,11 +82,14 @@ class CastPlayer(private val source: Source) {
     private var message: String? = null
     private var time = 0.0
     private var timeAt = 0L
+    private var seekAt = System.nanoTime() - SEEK_DELAY
     private var duration: Double? = null
     /** El volumen que tiene que tener la tele: el de por defecto, o el que se haya puesto a mano. */
     private var volume = DEFAULT_VOLUME
     /** La tele deja cambiar el volumen. */
     private var hasVolume = false
+    /** Se ha aceptado pasar de [LOUD]. Vale hasta que se baja de ahí o se para. */
+    private var loud = false
     private var volumeAt = 0L
     private var volumeFixes = 0
     /** Cuándo empezó a verse lo que hay en la tele. */
@@ -111,7 +116,7 @@ class CastPlayer(private val source: Source) {
     @Synchronized fun list(): List<CastItem> = items.toList()
 
     @Synchronized fun state() = State(
-        phase, device, current, items.indexOf(current), items.size, position(), duration, volume.takeIf { hasVolume }, message, revision, zoom, zooming, zoomFailed
+        phase, device, current, items.indexOf(current), items.size, position(), duration, volume.takeIf { hasVolume }, message, revision, zoom, zooming, zoomFailed, volumeLimit()
     )
 
     @Synchronized fun add(new: List<CastItem>) {
@@ -195,6 +200,7 @@ class CastPlayer(private val source: Source) {
         }
         if (phase != Phase.OFF) stop()
         volume = DEFAULT_VOLUME
+        loud = false
         hasVolume = false
         reached = false
         device = on
@@ -231,7 +237,14 @@ class CastPlayer(private val source: Source) {
         if (still || phase != Phase.PLAYING && phase != Phase.PAUSED && phase != Phase.BUFFERING) return
         connection?.seek(to)
         hold(to)
+        seekAt = System.nanoTime()
         source.changed()
+    }
+
+    /** Salta esos segundos hacia delante, o hacia atrás si son negativos. */
+    @Synchronized fun jump(by: Double) {
+        val end = duration?.let { it - 1 } ?: Double.MAX_VALUE
+        seek((position() + by).coerceAtMost(end).coerceAtLeast(0.0))
     }
 
     /** Acerca lo que se está viendo. La tele no cambia hasta que está listo, y sigue por donde iba. */
@@ -266,8 +279,17 @@ class CastPlayer(private val source: Source) {
         }
     }
 
+    /** Sin haber aceptado el aviso, no pasa de [LOUD], o de lo que ya tenga si se ha subido con el mando. */
+    private fun volumeLimit() = if (loud) 1.0 else maxOf(LOUD, volume)
+
+    /** Se ha aceptado el aviso de volumen alto. No lo sube: solo deja hacerlo. */
+    @Synchronized fun allowLoud() {
+        if (phase != Phase.OFF) loud = true
+    }
+
     @Synchronized fun setVolume(level: Double) {
-        volume = level.coerceIn(0.0, 1.0)
+        volume = level.coerceIn(0.0, volumeLimit())
+        if (volume < LOUD) loud = false
         volumeFixes = 0
         applyVolume()
     }
@@ -311,6 +333,7 @@ class CastPlayer(private val source: Source) {
         ready = false
         phase = Phase.OFF
         current = null
+        loud = false
         endZoom()
         zoom = Zoom.NONE
         duration = null
@@ -506,7 +529,8 @@ class CastPlayer(private val source: Source) {
                 return@mine source.changed()
             }
             state.duration?.let { duration = it }
-            state.time?.let(::hold)
+            // recién dado el salto, la tele puede contar aún por dónde iba: con varios seguidos se perdería alguno
+            state.time?.takeUnless { System.nanoTime() - seekAt < SEEK_DELAY && abs(it - time) > 3 }?.let(::hold)
             val first = phase == Phase.LOADING
             when (state.player) {
                 "PLAYING" -> phase = Phase.PLAYING
@@ -548,9 +572,11 @@ class CastPlayer(private val source: Source) {
         const val LOAD_SECONDS = 40L
         const val RETRY_SECONDS = 2L
         const val MAX_RETRIES = 3
+        const val SEEK_DELAY = 2_500_000_000L
         const val SHORTEST_GIF = 3
         const val STAYING_GIF = 60
         const val DEFAULT_VOLUME = 0.05
+        const val LOUD = 0.1
         const val VOLUME_DELAY = 1_500_000_000L
         const val VOLUME_SETTLE = 4_000_000_000L
         /** Con el mando no se sube tanto de una vez. */
