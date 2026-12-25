@@ -158,20 +158,22 @@ object FfmpegArgs {
     )
 
     /** Un MP4 que admite cualquier Chromecast: H.264 de hasta 1080p y 30 fps. */
-    fun forTv(input: Input, output: String): List<String> {
-        val filters = (if (input.hdr) toneMap(input) else emptyList()) + TV_SIZE + "format=yuv420p"
+    fun forTv(input: Input, output: String, zoom: Zoom = Zoom.NONE): List<String> {
+        val filters = zoomed(zoom) + (if (input.hdr) toneMap(input) else emptyList()) + TV_SIZE + "format=yuv420p"
         return COMMON + listOf("-i", input.path, "-map", "0:v:0", "-map", "0:a:0?", "-vf", filters.joinToString(","), "-fpsmax", "30") +
-            listOf("-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "10M", "-bufsize", "20M") + TV_LEVEL +
+            listOf("-c:v", "libx264", "-preset", if (zoom.on) "superfast" else "veryfast", "-crf", "21", "-maxrate", "10M", "-bufsize", "20M") + TV_LEVEL +
             listOf("-c:a", "aac", "-b:a", "192k", "-ac", "2", "-map_metadata", "-1", "-movflags", "+faststart", "-f", "mp4", output)
     }
+
+    private fun zoomed(zoom: Zoom) = if (zoom.on) listOf(zoom.filter()) else emptyList()
 
     /** Lo mismo, si ya es H.264 y solo falla el tipo de archivo. */
     fun repackForTv(input: String, output: String) =
         COMMON + listOf("-i", input, "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-movflags", "+faststart", "-f", "mp4", output)
 
     /** Un GIF o PNG animado, una sola vuelta. */
-    fun animationForTv(input: String, output: String) =
-        COMMON + listOf("-i", input, "-vf", "fps=$TV_FPS,$TV_SIZE,format=yuv420p", "-an") +
+    fun animationForTv(input: String, output: String, zoom: Zoom = Zoom.NONE) =
+        COMMON + listOf("-i", input, "-vf", (zoomed(zoom) + "fps=$TV_FPS" + TV_SIZE + "format=yuv420p").joinToString(","), "-an") +
             listOf("-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-maxrate", "12M", "-bufsize", "24M") + TV_LEVEL +
             listOf("-movflags", "+faststart", "-f", "mp4", output)
 

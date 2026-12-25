@@ -3,6 +3,7 @@ package io.github.mrsantazos.mp4agif
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.graphics.Rect
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
@@ -20,7 +21,7 @@ import kotlin.math.ceil
 
 /** Deja cada cosa como la admite la tele: las fotos a su tamaño, los GIF en vídeo, y los vídeos tal cual si puede con ellos. */
 class CastPreparer(private val context: Context, private val folder: File) {
-    private class Job(val item: CastItem) {
+    private class Job(val item: CastItem, val zoom: Zoom) {
         @Volatile var cancelled = false
         @Volatile var process: Process? = null
 
@@ -33,7 +34,7 @@ class CastPreparer(private val context: Context, private val folder: File) {
     private class Done(val ready: CastReady, val files: List<File>, val seconds: Int, val converted: Boolean, val forBasic: Boolean, val dlna: Boolean)
 
     private val worker = Executors.newSingleThreadExecutor()
-    private val done = HashMap<String, Done>()
+    private val done = LinkedHashMap<String, Done>()
     private val jobs = ArrayList<Job>()
     private var server: MediaServer? = null
     private var created = 0
@@ -47,11 +48,12 @@ class CastPreparer(private val context: Context, private val folder: File) {
     @Synchronized private fun server() = server ?: MediaServer().also { server = it }
 
     @Synchronized fun prepare(
-        item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, result: (Result<CastReady>) -> Unit
+        item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, zoom: Zoom,
+        result: (Result<CastReady>) -> Unit
     ) {
-        // lo que se adelantaba para luego no puede hacer esperar a lo que hace falta ya
-        if (urgent) jobs.filter { it.item !== item }.forEach(Job::cancel)
-        val job = Job(item)
+        // lo que se adelantaba para luego, o con un zoom que ya no es, no puede hacer esperar a lo que hace falta ya
+        if (urgent) jobs.filter { it.item !== item || it.zoom != zoom }.forEach(Job::cancel)
+        val job = Job(item, zoom)
         jobs += job
         worker.execute {
             val answer = runCatching {
@@ -78,12 +80,17 @@ class CastPreparer(private val context: Context, private val folder: File) {
     }
 
     fun forget(id: String) = worker.execute {
-        contents.remove(id)
-        synchronized(this) { done.remove(id) }?.files?.forEach(File::delete)
+        val keys = synchronized(this) { done.keys.filter { it == id || it.startsWith("$id-z") } }
+        keys.forEach(::drop)
+    }
+
+    private fun drop(key: String) {
+        contents.remove(key)
+        synchronized(this) { done.remove(key) }?.files?.forEach(File::delete)
     }
 
     @Synchronized private fun forgetAll(except: String?) {
-        val old = done.filterKeys { it != except }
+        val old = done.filterKeys { except == null || !it.startsWith(except) }
         old.values.forEach { it.files.forEach(File::delete) }
         done.keys.removeAll(old.keys)
     }
@@ -92,14 +99,16 @@ class CastPreparer(private val context: Context, private val folder: File) {
         val item = job.item
         val dlna = device.dlna != null
         val basic = !dlna && isBasic(device.model)
-        synchronized(this) { done[item.id] }?.let {
+        val zoom = job.zoom
+        val key = if (zoom.on) "${item.id}-${zoom.key}" else item.id
+        synchronized(this) { done[key] }?.let {
             val valid = when (item.kind) {
                 CastItem.ANIMATION -> it.seconds == seconds
                 CastItem.VIDEO -> it.converted || !convert && it.dlna == dlna && (it.forBasic || !basic)
                 else -> it.converted || it.dlna == dlna
             }
             // el servidor puede ser otro
-            if (valid) return share(item, it)
+            if (valid) return share(key, it)
         }
         folder.mkdirs()
         if (folder.usableSpace < MIN_SPACE) forgetAll(item.id)
@@ -107,14 +116,16 @@ class CastPreparer(private val context: Context, private val folder: File) {
         fun file(extension: String) = File(folder, "${item.id}-${++created}.$extension").also { files += it }
         try {
             val (content, type, converted) = when (item.kind) {
-                CastItem.IMAGE -> image(item, dlna, ::file)
+                CastItem.IMAGE -> image(item, dlna, zoom, ::file)
                 CastItem.ANIMATION -> animation(job, seconds, ::file)
-                else -> video(job, basic, dlna, convert, ::file)
+                else -> if (zoom.on) zoomedVideo(job, key, ::file) else video(job, basic, dlna, convert, ::file)
             }
             val made = Done(CastReady("", type), files, seconds, converted, basic, dlna)
-            contents[item.id] = content
-            synchronized(this) { done.put(item.id, made) }?.files?.forEach(File::delete)
-            return share(item, made)
+            contents[key] = content
+            synchronized(this) { done.put(key, made) }?.files?.forEach(File::delete)
+            // el anterior a este puede estar todavía en la tele
+            if (zoom.on) synchronized(this) { done.keys.filter { it.startsWith("${item.id}-z") } }.dropLast(2).forEach(::drop)
+            return share(key, made)
         } catch (e: Throwable) {
             files.forEach(File::delete)
             throw e
@@ -123,26 +134,35 @@ class CastPreparer(private val context: Context, private val folder: File) {
 
     private val contents = HashMap<String, MediaServer.Content>()
 
-    private fun share(item: CastItem, made: Done): CastReady {
+    private fun share(key: String, made: Done): CastReady {
         val extension = made.ready.type.substringAfter('/').replace("jpeg", "jpg")
-        return CastReady(server().share("${item.id}.$extension", contents.getValue(item.id), made.ready.type), made.ready.type)
+        return CastReady(server().share("$key.$extension", contents.getValue(key), made.ready.type), made.ready.type)
     }
 
     // ---- fotos ----
 
-    private fun image(item: CastItem, dlna: Boolean, file: (String) -> File): Triple<MediaServer.Content, String, Boolean> {
+    private fun image(item: CastItem, dlna: Boolean, zoom: Zoom, file: (String) -> File): Triple<MediaServer.Content, String, Boolean> {
         val source = if (item.isUri) ImageDecoder.createSource(context.contentResolver, Uri.parse(item.source)) else ImageDecoder.createSource(File(item.source))
         var moves = false
         // también la pone derecha si el móvil la guardó girada
         val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             moves = info.isAnimated
-            val scale = minOf(WIDTH.toDouble() / info.size.width, HEIGHT.toDouble() / info.size.height)
-            if (scale < 1) decoder.setTargetSize(maxOf(1, (info.size.width * scale).toInt()), maxOf(1, (info.size.height * scale).toInt()))
+            // el recorte sale de la foto original, así que al acercarse se ve más detalle
+            val area = zoom.area(info.size.width, info.size.height)
+            val scale = minOf(WIDTH.toDouble() / area.width, HEIGHT.toDouble() / area.height, 1.0)
+            val width = maxOf(1, (info.size.width * scale).toInt())
+            val height = maxOf(1, (info.size.height * scale).toInt())
+            if (scale < 1) decoder.setTargetSize(width, height)
+            if (zoom.on) {
+                val left = (area.left * scale).toInt().coerceAtMost(width - 1)
+                val top = (area.top * scale).toInt().coerceAtMost(height - 1)
+                decoder.crop = Rect(left, top, (left + maxOf(1, (area.width * scale).toInt())).coerceAtMost(width), (top + maxOf(1, (area.height * scale).toInt())).coerceAtMost(height))
+            }
         }
         try {
             // un WebP animado: ffmpeg no sabe abrirlo, pero los Chromecast sí
-            if (moves && !dlna && item.type == "image/webp") return Triple(content(item, file), item.type, false)
+            if (moves && !dlna && !zoom.on && item.type == "image/webp") return Triple(content(item, file), item.type, false)
             val out = file("jpg")
             out.outputStream().use { if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it)) throw IOException("no se puede guardar") }
             return Triple(MediaServer.FileContent(out), "image/jpeg", true)
@@ -156,9 +176,9 @@ class CastPreparer(private val context: Context, private val folder: File) {
         val input = local(job, file)
         val once = file("mp4")
         var frames = 0
-        run(job, "ffmpeg", FfmpegArgs.animationForTv(input.path, once.path)) { line -> number(line, "frame=")?.let { frames = it.toInt() } }
+        run(job, "ffmpeg", FfmpegArgs.animationForTv(input.path, once.path, job.zoom)) { line -> number(line, "frame=")?.let { frames = it.toInt() } }
         // un GIF de una sola imagen es una foto
-        if (frames < 4) return image(job.item, true, file)
+        if (frames < 4) return image(job.item, true, job.zoom, file)
         // las vueltas enteras que hagan falta para que dure por lo menos ese tiempo
         val times = ceil(seconds * FfmpegArgs.TV_FPS / frames.toDouble()).toInt().coerceIn(1, MAX_LOOPS)
         if (times == 1) return Triple(MediaServer.FileContent(once), "video/mp4", true)
@@ -185,14 +205,36 @@ class CastPreparer(private val context: Context, private val folder: File) {
         if (!convert && plays && tracks!!.video == MediaFormat.MIMETYPE_VIDEO_AVC) {
             run(job, "ffmpeg", FfmpegArgs.repackForTv(input.path, out.path)) {}
         } else {
-            val total = tracks?.seconds ?: 0.0
-            progress = item.id to 0.0
-            run(job, "ffmpeg", FfmpegArgs.forTv(probe(job, input), out.path)) { line ->
-                number(line, "out_time_us=")?.let { if (total > 0) progress = item.id to (it / 1e6 / total).coerceIn(0.0, 1.0) }
-            }
+            encode(job, input.path, tracks?.seconds ?: 0.0, out)
         }
         if (input.parentFile == folder) input.delete()
         return Triple(MediaServer.FileContent(out), "video/mp4", true)
+    }
+
+    /** La tele no sabe acercar un vídeo: hay que volver a codificarlo entero, ya recortado. */
+    private fun zoomedVideo(job: Job, key: String, file: (String) -> File): Triple<MediaServer.Content, String, Boolean> {
+        Tools.prepare(context)
+        val item = job.item
+        val seconds = runCatching { tracks(item) }.getOrNull()?.seconds ?: 0.0
+        val out = file("mp4")
+        // ffmpeg no puede abrir los archivos de otras apps, pero sí leerlos de nuestro servidor: así no hay que copiar el vídeo cada vez
+        val server = server()
+        val name = "$key-origen"
+        val input = if (item.isUri) "http://127.0.0.1:${server.port}" + server.share(name, content(item, file), "video/mp4") else item.source
+        try {
+            encode(job, input, seconds, out)
+        } finally {
+            server.unshare(name)
+        }
+        return Triple(MediaServer.FileContent(out), "video/mp4", true)
+    }
+
+    private fun encode(job: Job, input: String, seconds: Double, out: File) {
+        val id = job.item.id
+        progress = id to 0.0
+        run(job, "ffmpeg", FfmpegArgs.forTv(probe(job, input), out.path, job.zoom)) { line ->
+            number(line, "out_time_us=")?.let { if (seconds > 0) progress = id to (it / 1e6 / seconds).coerceIn(0.0, 1.0) }
+        }
     }
 
     private fun tracks(item: CastItem): Tracks {
@@ -213,11 +255,11 @@ class CastPreparer(private val context: Context, private val folder: File) {
         }
     }
 
-    private fun probe(job: Job, file: File): Input {
+    private fun probe(job: Job, path: String): Input {
         val out = StringBuilder()
-        run(job, "ffprobe", listOf("-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_transfer,width,height", "-of", "json", file.path)) { out.append(it) }
+        run(job, "ffprobe", listOf("-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_transfer,width,height", "-of", "json", path)) { out.append(it) }
         val video = JSONObject(out.toString()).getJSONArray("streams").optJSONObject(0) ?: throw IOException("sin imagen")
-        return Input(file.path, true, video.optString("color_transfer").ifEmpty { null }, null, video.optInt("height"), video.optInt("width"))
+        return Input(path, true, video.optString("color_transfer").ifEmpty { null }, null, video.optInt("height"), video.optInt("width"))
     }
 
     // ---- archivos ----

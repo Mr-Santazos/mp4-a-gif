@@ -28,6 +28,7 @@ object Cast {
     private const val TAG = "Cast"
     private const val MAX_ITEMS = 300 // Android limita a cuántos archivos se conserva el permiso
     private const val THUMB = 160
+    private const val BIG_THUMB = 640
     private val MAX_PERMISSIONS = if (Build.VERSION.SDK_INT >= 30) 500 else 120
 
     lateinit var player: CastPlayer
@@ -58,8 +59,8 @@ object Cast {
         devices = CastDevices(this.context) {}
         player = CastPlayer(object : CastPlayer.Source {
             override fun prepare(
-                item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, done: (Result<CastReady>) -> Unit
-            ) = preparer.prepare(item, device, seconds, urgent, convert, done)
+                item: CastItem, device: CastDevice, seconds: Int, urgent: Boolean, convert: Boolean, zoom: Zoom, done: (Result<CastReady>) -> Unit
+            ) = preparer.prepare(item, device, seconds, urgent, convert, zoom, done)
             override fun cancel() = preparer.close()
             override val port get() = preparer.port
             override fun changed() = CastService.update()
@@ -162,7 +163,7 @@ object Cast {
         val now = player.list()
         val kept = now + lists.items()
         if (now.none { it.id == item.id }) preparer.forget(item.id)
-        if (kept.none { it.id == item.id }) File(thumbs, item.id).delete()
+        if (kept.none { it.id == item.id }) listOf(item.id, "${item.id}.big").forEach { File(thumbs, it).delete() }
         if (kept.any { it.source == item.source }) return
         if (!item.source.startsWith("content:")) {
             File(item.source).delete()
@@ -315,6 +316,7 @@ object Cast {
         return JSONObject().put("phase", s.phase.name.lowercase()).put("revision", s.revision)
             .put("item", s.item?.id ?: JSONObject.NULL).put("index", s.index).put("total", s.total)
             .put("time", s.time).put("duration", s.duration ?: JSONObject.NULL).put("volume", s.volume ?: JSONObject.NULL)
+            .put("zoom", JSONObject().put("scale", s.zoom.scale).put("x", s.zoom.x).put("y", s.zoom.y).put("busy", s.zooming).put("failed", s.zoomFailed))
             .put("message", s.message ?: JSONObject.NULL)
             .put("device", s.device?.takeIf { s.phase != CastPlayer.Phase.OFF }?.let(::device) ?: JSONObject.NULL)
             .put("last", lastDevice?.let(::device) ?: JSONObject.NULL)
@@ -330,20 +332,23 @@ object Cast {
         JSONObject().put("id", it.id).put("kind", it.kind).put("title", it.title).put("pending", it.pending).put("error", it.error ?: JSONObject.NULL)
     }).toString()
 
-    fun thumb(id: String): WebResourceResponse? {
+    /** path: el id, con «big/» delante para una más grande. */
+    fun thumb(path: String): WebResourceResponse? {
+        val id = path.removePrefix("big/")
+        val pixels = if (id == path) THUMB else BIG_THUMB
         val item = player.list().firstOrNull { it.id == id && !it.pending } ?: return null
-        val file = File(thumbs, id)
+        val file = File(thumbs, if (id == path) id else "$id.big")
         thumbers.acquire()
         try {
             if (!file.exists()) {
-                val size = Size(THUMB, THUMB)
+                val size = Size(pixels, pixels)
                 val bitmap = when {
                     item.source.startsWith(ContentResolver.SCHEME_CONTENT + ":") -> context.contentResolver.loadThumbnail(Uri.parse(item.source), size, null)
                     item.kind == CastItem.VIDEO -> ThumbnailUtils.createVideoThumbnail(File(item.source), size, null)
                     // por su contenido: el archivo no tiene extensión, que es en lo que se fija ThumbnailUtils
                     else -> ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(item.source))) { decoder, info, _ ->
                         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                        val scale = (THUMB.toDouble() / minOf(info.size.width, info.size.height)).coerceAtMost(1.0)
+                        val scale = (pixels.toDouble() / minOf(info.size.width, info.size.height)).coerceAtMost(1.0)
                         decoder.setTargetSize(maxOf(1, (info.size.width * scale).toInt()), maxOf(1, (info.size.height * scale).toInt()))
                     }
                 }

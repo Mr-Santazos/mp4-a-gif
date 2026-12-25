@@ -270,6 +270,8 @@ class MainActivity : Activity() {
         /** action: pause, resume, next, previous o stop. */
         @JavascriptInterface fun castControl(action: String) = Cast.control(action)
         @JavascriptInterface fun castSeek(time: Double) = Cast.player.seek(time)
+        /** x e y: el centro de lo que se ve, de 0 a 1 en la imagen. */
+        @JavascriptInterface fun castZoom(scale: Double, x: Double, y: Double) = Cast.player.zoom(Zoom.of(scale, x, y))
         @JavascriptInterface fun castVolume(level: Double) = Cast.player.setVolume(level)
         @JavascriptInterface fun castMove(id: String, by: Int) = Cast.player.move(id, by)
         @JavascriptInterface fun castRemove(id: String) = Cast.remove(id)

@@ -34,11 +34,11 @@ class CastDeviceTest {
     }
 
     /** Prepara algo y se lo descarga como haría la tele. Devuelve su tipo y el archivo. */
-    private fun prepared(kind: String, type: String, source: String, model: String = "Chromecast", convert: Boolean = false): Pair<String, File> {
+    private fun prepared(kind: String, type: String, source: String, model: String = "Chromecast", convert: Boolean = false, zoom: Zoom = Zoom.NONE): Pair<String, File> {
         val preparer = CastPreparer(context, File(folder, "out"))
         try {
             val result = CompletableFuture<Result<CastReady>>()
-            preparer.prepare(CastItem("item", kind, "prueba", type, source), CastDevice("", "", model, "", 0), 2, true, convert, result::complete)
+            preparer.prepare(CastItem("item", kind, "prueba", type, source), CastDevice("", "", model, "", 0), 2, true, convert, zoom, result::complete)
             val ready = result.get(300, TimeUnit.SECONDS).getOrThrow()
             val file = File(folder, "received")
             // a mano: las conexiones de Android no dejan leer sin cifrar, y la app solo sirve
@@ -70,6 +70,10 @@ class CastDeviceTest {
             assertEquals("image/jpeg", type)
             val bitmap = BitmapFactory.decodeFile(file.path)
             assertEquals(1440 to 1080, bitmap.width to bitmap.height)
+            // al doble se ve todo el ancho que cabe en la pantalla, con el detalle de la original
+            val near = BitmapFactory.decodeFile(prepared(CastItem.IMAGE, "image/jpeg", uri.toString(), zoom = Zoom.of(2.0, 0.5, 0.5)).second.path)
+            assertEquals(1920.0, near.width.toDouble(), 2.0)
+            assertEquals(1080.0, near.height.toDouble(), 2.0)
         } finally {
             context.contentResolver.delete(uri, null, null)
         }
@@ -83,6 +87,7 @@ class CastDeviceTest {
         assertTrue(file.length() > 0)
         val still = ffmpeg("-f", "lavfi", "-i", "color=s=320x240", "-frames:v", "1", File(folder, "b.gif").path)
         assertEquals("image/jpeg", prepared(CastItem.ANIMATION, "image/gif", still.path).first)
+        assertEquals("video/mp4", prepared(CastItem.ANIMATION, "image/gif", gif.path, zoom = Zoom.of(3.0, 0.5, 0.5)).first)
     }
 
     @Test
@@ -93,6 +98,22 @@ class CastDeviceTest {
         val (type, file) = prepared(CastItem.VIDEO, "video/mp4", video.path, convert = true)
         assertEquals("video/mp4", type)
         assertTrue(file.length() > 0 && file.length() != video.length())
+        assertEquals("video/mp4", prepared(CastItem.VIDEO, "video/mp4", video.path, zoom = Zoom.of(2.0, 0.2, 0.8)).first)
+        // uno de la galería, que ffmpeg lee del servidor de la app
+        val name = "prueba-${System.currentTimeMillis()}.mp4"
+        assertTrue(Gallery(context.contentResolver).save(video, name, "video/mp4"))
+        val all = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val uri = context.contentResolver.query(all, arrayOf(MediaStore.MediaColumns._ID), "${MediaStore.MediaColumns.DISPLAY_NAME}=?", arrayOf(name), null)!!
+            .use { assertTrue(it.moveToFirst()); android.content.ContentUris.withAppendedId(all, it.getLong(0)) }
+        try {
+            val near = prepared(CastItem.VIDEO, "video/mp4", uri.toString(), zoom = Zoom.of(2.0, 0.2, 0.8)).second
+            android.media.MediaMetadataRetriever().use {
+                it.setDataSource(near.path)
+                assertEquals(213.0, it.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)!!.toDouble(), 3.0)
+            }
+        } finally {
+            context.contentResolver.delete(uri, null, null)
+        }
         val other = ffmpeg("-i", video.path, "-c", "copy", File(folder, "a.mkv").path)
         assertEquals("video/mp4", prepared(CastItem.VIDEO, "video/x-matroska", other.path).first)
     }
