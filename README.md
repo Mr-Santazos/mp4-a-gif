@@ -10,7 +10,7 @@ Aplicación web para recortar vídeos (MP4, MOV, WebM), hacer zoom en una zona y
 - Resolución original por defecto, o anchos de 1280, 800, 640 y 480 px.
 - Fotogramas por segundo de 1 a 60 (30 por defecto).
 - Velocidad de 0,1× a 10×, con accesos rápidos a 0,5×, 0,67×, 1×, 1,5× y 2×.
-- Zoom: convertir solo una zona del vídeo, manteniendo la proporción para que el resultado salga al tamaño original.
+- Zoom: convertir solo una zona del vídeo, con la proporción del vídeo (el resultado sale al tamaño original), en vertical de móvil (9:16) o libre.
 - Giro de 90°, 180° y 270°, con vista previa del resultado.
 - Unir varios vídeos en uno: cada uno con su propio recorte de tiempo, en el orden que elijas. El tamaño lo marca el primero; si otro tiene distinta proporción, se encaja con bandas negras.
 - GIF con paleta propia de 256 colores en cada fotograma (median cut refinado con k-means) y tramado Floyd–Steinberg opcional.
@@ -34,7 +34,7 @@ La carpeta `android/` contiene una app con la misma página dentro, que además 
 
 - Pega el enlace en la app, o usa Compartir → «MP4 a GIF» desde YouTube, el navegador u otra app.
 - Si el vídeo tiene varias resoluciones, o la página varios vídeos, se elige cuál traer. Lo mismo ocurre al usar el servidor.
-- «Abrir la página» muestra la web dentro de la app. Sirve para los vídeos que solo se cargan al pulsar «play» (la app detecta el archivo que pide el reproductor) y para las webs que exigen iniciar sesión, como Instagram o X.
+- «Abrir la página» muestra la web dentro de la app. Sirve para los vídeos que solo se cargan al pulsar «play» (la app detecta el archivo que pide el reproductor) y para las webs que exigen iniciar sesión, como Instagram o X. Con un vídeo ya abierto, «Abrir la página y unir» añade a continuación el que se encuentre.
 - La pestaña «Fotos» descarga de una vez las fotos de una web: ver [Fotos de una web](#fotos-de-una-web).
 - La pestaña «Tele» reproduce una lista de vídeos, fotos y GIF en la tele: ver [En la tele](#en-la-tele).
 - La pestaña «Fusión» une varios GIF en un vídeo: ver [Fusión de GIF](#fusión-de-gif).
