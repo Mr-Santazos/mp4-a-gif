@@ -46,6 +46,7 @@ button.txt{background:none;color:var(--mute);padding:0 4px;min-height:44px;font-
 button:disabled{opacity:.4;cursor:not-allowed}
 :is(button,select,input,#drop):focus-visible{outline:3px solid #fff;outline-offset:2px}
 .paper :focus-visible{outline-color:#0b0b0b}
+#aopen{grid-column:1/-1}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
 
 /* traer un vídeo o unas fotos */
@@ -448,6 +449,7 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
       <div class="two">
         <button id="ladd" type="button"><svg class="ic"><use href="#i-link"/></svg>El del enlace</button>
         <button id="addv" type="button"><svg class="ic"><use href="#i-add"/></svg><span id="addt">Desde archivo</span></button>
+        <button class="hide" id="aopen" type="button"><svg class="ic"><use href="#i-web"/></svg>Abrir la página y unir</button>
       </div>
     </div>
   </section>
@@ -493,7 +495,8 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
       <label class="chk"><span>Zoom<small>Convertir solo una zona del vídeo</small></span><input type="checkbox" id="cropon"></label>
       <div id="cropctl" class="hide">
         <p class="sum">Arrastra el recuadro sobre el vídeo para moverlo, y sus esquinas para cambiar el tamaño.</p>
-        <label class="chk"><span>Mantener la proporción<small>El resultado sale al tamaño original</small></span><input type="checkbox" id="lock" checked></label>
+        <select id="ratio" aria-label="Proporción del recuadro"><option value="video" selected>La del vídeo</option><option value="tall">Móvil vertical</option><option value="free">Libre</option></select>
+        <p class="sum" id="rationote"></p>
         <p class="sum" id="cinfo"></p>
         <button id="creset">Seleccionar todo el vídeo</button>
       </div>
@@ -670,6 +673,22 @@ const kb=b=>b>1048576?(b/1048576).toFixed(1).replace('.',',')+' MB':Math.round(b
 let crop={x:0,y:0,w:1,h:1},cdrag=null;const MIN=0.05;
 const cropOn=()=>$('cropon').checked;
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const ratio=()=>$('ratio').value,tall=()=>cropOn()&&ratio()==='tall';
+const RNOTE={video:'El resultado sale al tamaño original.',tall:'El resultado sale en 9:16, para verlo a pantalla completa con el móvil en vertical.',free:'Cada lado cambia por separado.'};
+// El recuadro más grande con la proporción elegida: uno de sus lados siempre mide 1. Si se gira el resultado, 9:16 es tumbado en el vídeo
+function maxBox(vw,vh){
+  if(ratio()!=='tall')return[1,1];
+  const w=(rot()%180?16/9:9/16)*vh/vw;return w>1?[1,1/w]:[w,1];
+}
+// La misma zona con la proporción elegida. En 9:16 depende del vídeo: así, al unir varios distintos, todos llenan la pantalla
+function shape({x,y,w,h},vw,vh){
+  const cx0=x+w/2,cy0=y+h/2;
+  if(ratio()!=='free'){const s=clamp(Math.max(w,h),MIN,1),[mw,mh]=maxBox(vw,vh);w=s*mw;h=s*mh}
+  else{w=clamp(w,MIN,1);h=clamp(h,MIN,1)}
+  return{x:clamp(cx0-w/2,0,1-w),y:clamp(cy0-h/2,0,1-h),w,h};
+}
+const cropFor=c=>!cropOn()?FULL:tall()?shape(crop,c.vw,c.vh):crop;
+const shown=()=>clips[active]||{vw:v.videoWidth||16,vh:v.videoHeight||9};
 function layoutCrop(){
   const vr=v.getBoundingClientRect(),wr=$('vw').getBoundingClientRect(),A=(v.videoWidth||16)/(v.videoHeight||9);
   let dw=vr.width,dh=vr.height;if(dw/dh>A)dw=dh*A;else dh=dw/A;
@@ -677,22 +696,19 @@ function layoutCrop(){
   const b=$('cbox').style;b.left=crop.x*100+'%';b.top=crop.y*100+'%';b.width=crop.w*100+'%';b.height=crop.h*100+'%';
 }
 function drawPrev(){
-  const c=$('cprev'),{W,H}=outDims(),cw=Math.round(Math.min(480,c.parentElement.clientWidth||480)*(devicePixelRatio||1)),ch=Math.max(1,Math.round(cw*H/W));
-  if(c.width!==cw||c.height!==ch){c.width=cw;c.height=ch}
+  const c=$('cprev'),{W,H}=outDims(),mx=Math.min(480,480*W/H),cw=Math.round(Math.min(mx,c.parentElement.clientWidth||mx)*(devicePixelRatio||1)),ch=Math.max(1,Math.round(cw*H/W));
+  if(c.width!==cw||c.height!==ch){c.width=cw;c.height=ch;c.style.maxWidth=mx+'px'}
   const g=c.getContext('2d');g.imageSmoothingQuality='high';try{paint(g,v,clips[active],cw,ch)}catch(e){}
 }
-function fixCrop(){
-  let{x,y,w,h}=crop;
-  if($('lock').checked){const s=clamp(Math.min(w,h),MIN,1);const cx0=x+w/2,cy0=y+h/2;w=h=s;x=cx0-s/2;y=cy0-s/2}
-  w=clamp(w,MIN,1);h=clamp(h,MIN,1);x=clamp(x,0,1-w);y=clamp(y,0,1-h);crop={x,y,w,h};
-}
+function fixCrop(){const c=shown();crop=shape(crop,c.vw,c.vh)}
 function cropChanged(){fixCrop();if(dur){layoutCrop();drawPrev()}upd()}
 function cropUI(){
   const on=cropOn();$('crop').classList.toggle('hide',!on);$('cropctl').classList.toggle('hide',!on);$('cpw').classList.toggle('hide',!(on||rot()));
   v.controls=!on&&!busy;cropChanged();
 }
 $('cropon').addEventListener('change',()=>{cropUI();if(cropOn())startPreview()});
-$('lock').addEventListener('change',cropChanged);
+const ratioUI=()=>{$('rationote').textContent=RNOTE[ratio()];$('creset').textContent=ratio()==='tall'?'Recuadro al máximo':'Seleccionar todo el vídeo'};ratioUI();
+$('ratio').addEventListener('input',()=>{ratioUI();cropChanged()});
 $('creset').onclick=()=>{crop={x:0,y:0,w:1,h:1};cropChanged()};
 const cbox=$('cbox');
 cbox.addEventListener('pointerdown',e=>{e.preventDefault();cdrag={c:e.target.dataset.c||'move',sx:e.clientX,sy:e.clientY,r:$('crop').getBoundingClientRect(),o:{...crop}};try{cbox.setPointerCapture(e.pointerId)}catch(_){}});
@@ -702,7 +718,7 @@ cbox.addEventListener('pointermove',e=>{
   else{
     const W_=d.c.includes('w'),N_=d.c.includes('n'),ax=W_?x+w:x,ay=N_?y+h:y,maxW=W_?ax:1-ax,maxH=N_?ay:1-ay;
     let nw=W_?w-dx:w+dx,nh=N_?h-dy:h+dy;
-    if($('lock').checked){const s=clamp(Math.max(nw,nh),MIN,Math.min(maxW,maxH));nw=nh=s}
+    if(ratio()!=='free'){const f=shown(),[mw,mh]=maxBox(f.vw,f.vh),s=clamp(Math.max(nw/mw,nh/mh),MIN,Math.min(maxW/mw,maxH/mh));nw=s*mw;nh=s*mh}
     else{nw=clamp(nw,MIN,maxW);nh=clamp(nh,MIN,maxH)}
     x=W_?ax-nw:ax;y=N_?ay-nh:ay;w=nw;h=nh;
   }
@@ -710,7 +726,7 @@ cbox.addEventListener('pointermove',e=>{
 });
 ['pointerup','pointercancel'].forEach(t=>cbox.addEventListener(t,()=>{cdrag=null}));
 cbox.addEventListener('wheel',e=>{e.preventDefault();const f=e.deltaY>0?1.08:1/1.08,cx0=crop.x+crop.w/2,cy0=crop.y+crop.h/2;
-  const w=clamp(crop.w*f,MIN,1),h=clamp(crop.h*f,MIN,1);crop={x:cx0-w/2,y:cy0-h/2,w,h};cropChanged()},{passive:false});
+  const w=crop.w*f,h=crop.h*f;crop={x:cx0-w/2,y:cy0-h/2,w,h};cropChanged()},{passive:false});
 
 // App de Android (android/): extrae los vídeos en el propio móvil y guarda los resultados en la galería
 const native=window.Android||null;
@@ -828,7 +844,7 @@ function select(i){
   $('omsg').classList.add('hide');seeSaved($('osee'));v.src=clips[i].url;v.dataset.name=clips[i].name;renderClips();
 }
 function renderClips(){
-  $('chain').classList.toggle('hide',!clips.length);$('ladd').disabled=!!link;for(const b of['orig','ocast'])$(b).classList.toggle('hide',!(clips[active]&&clips[active].file.fromLink)||b==='ocast'&&!native);
+  $('chain').classList.toggle('hide',!clips.length);$('ladd').disabled=$('aopen').disabled=!!link;for(const b of['orig','ocast'])$(b).classList.toggle('hide',!(clips[active]&&clips[active].file.fromLink)||b==='ocast'&&!native);
   const L=$('clist');L.classList.toggle('hide',clips.length<2);if(clips.length<2){L.innerHTML='';return}
   L.innerHTML='<p class="sum" style="margin:0">Se unirán en este orden. Toca uno para recortarlo.</p>'+clips.map((c,i)=>`<div class="clip${i===active?' on':''}" data-i="${i}"><b>${i+1}</b><span class="nm"></span><small class="rg"></small><span class="bt"><button data-a="up" aria-label="Subir"${i?'':' disabled'}>↑</button><button data-a="down" aria-label="Bajar"${i<clips.length-1?'':' disabled'}>↓</button><button data-a="del" aria-label="Quitar">✕</button></span></div>`).join('');
   L.querySelectorAll('.clip').forEach((el,i)=>{el.querySelector('.nm').textContent=clips[i].name});rangeText();
@@ -1018,7 +1034,7 @@ async function addLink(replace,page){
     else lsay('El vídeo se ha extraído, pero tu navegador no puede abrirlo.',true);
   }catch(e){
     if(signal.aborted)lsay('Cancelado.');
-    else{lsay((e instanceof LinkError?e.message:'No se ha podido traer el vídeo. Vuelve a intentarlo.')+(native&&!page?' Prueba con «Abrir la página»: inicia sesión si te lo pide y pulsa «play» en el vídeo.':''),true);if(!(e instanceof LinkError))console.error(e)}
+    else{lsay((e instanceof LinkError?e.message:'No se ha podido traer el vídeo. Vuelve a intentarlo.')+(native&&!page?' Prueba con «Abrir la página'+(replace?'':' y unir')+'»: inicia sesión si te lo pide y pulsa «play» en el vídeo.':''),true);if(!(e instanceof LinkError))console.error(e)}
   }finally{if(f&&f.original)f.original.release();link=null;lprog(null);$('lgo').disabled=false;$('lcancel').classList.add('hide');renderClips()}
 }
 $('lform').onsubmit=e=>{e.preventDefault();addLink(true)};
@@ -1028,9 +1044,10 @@ let linkFocus=false;
 $('lurl').addEventListener('focus',()=>{linkFocus=$('lurl').value!==''&&$('lurl').value===openLink;if(linkFocus)$('lurl').select()});
 $('lurl').addEventListener('click',()=>{if(linkFocus)$('lurl').select();linkFocus=false});
 // Navegador de la app de Android: para iniciar sesión, o para que la página cargue el vídeo
-$('lopen').classList.toggle('hide',!native);
-$('lopen').onclick=()=>{if(link)return;const url=readLink();if(url)native.browse(url)};
-window.takeBrowsedPage=()=>{const p=native&&native.takeBrowsedPage();if(!p)return;if(teleOpen()){$('turl').value=JSON.parse(p).url;teleLink(p);return}$('lurl').value=JSON.parse(p).url;addLink(true,p)};
+let browseAdd=false; // si lo que se encuentre se une al vídeo abierto o lo sustituye
+for(const b of['lopen','aopen']){$(b).classList.toggle('hide',!native);
+  $(b).onclick=()=>{if(link)return;const url=readLink();if(url){browseAdd=b==='aopen';native.browse(url)}}}
+window.takeBrowsedPage=()=>{const p=native&&native.takeBrowsedPage();if(!p)return;if(teleOpen()){$('turl').value=JSON.parse(p).url;teleLink(p);return}$('lurl').value=JSON.parse(p).url;addLink(!browseAdd,p)};
 $('uses').onclick=()=>{native.clearSessions();$('uses').textContent='Sesiones cerradas'};
 $('lcancel').onclick=()=>link&&link.abort();
 $('orig').onclick=async()=>{const c=clips[active];if(!c)return;
@@ -1421,14 +1438,15 @@ window.takeSharedLink=()=>{const u=native&&native.takeSharedLink();if(!u)return;
 // ---- Tamaño de salida, giro y dibujo de cada fotograma ----
 const rot=()=>+$('rotc').dataset.r||0;
 function outDims(){
-  const r=clips[0]||{vw:v.videoWidth||16,vh:v.videoHeight||9},c=cropOn()?crop:FULL,want=+$('w').value,sw=c.w*r.vw,sh=c.h*r.vh;
-  const Wu=Math.max(16,Math.min(want||r.vw,r.vw)),Hu=Math.max(16,Math.round(Wu*sh/sw));
+  const r=clips[0]||{vw:v.videoWidth||16,vh:v.videoHeight||9},c=cropFor(r),want=+$('w').value,sw=c.w*r.vw,sh=c.h*r.vh;
+  // en vertical, como mucho lo que mide el recuadro más grande: con el ancho del vídeo saldría altísimo
+  const most=tall()?maxBox(r.vw,r.vh)[0]*r.vw:r.vw,wu=Math.min(want||most,most),Wu=Math.max(16,Math.round(wu)),Hu=Math.max(16,Math.round(wu*sh/sw));
   let[W,H]=rot()%180?[Hu,Wu]:[Wu,Hu];if($('fmt').value==='mp4'){W-=W%2;H-=H%2}return{W,H,Wu,Hu,sw,sh};
 }
 // Tamaño con el que un vídeo de esa proporción cabe en el resultado
 function fit(ratio,W,H){return Math.abs(ratio*H/W-1)<=0.01?[W,H]:ratio>W/H?[W,W/ratio]:[H*ratio,H]}
 function paint(cx,src,clip,W,H){
-  const r=rot(),[Wu,Hu]=r%180?[H,W]:[W,H],c=cropOn()?crop:FULL,vw=clip?clip.vw:src.videoWidth,vh=clip?clip.vh:src.videoHeight;
+  const r=rot(),[Wu,Hu]=r%180?[H,W]:[W,H],vw=clip?clip.vw:src.videoWidth,vh=clip?clip.vh:src.videoHeight,c=cropFor({vw,vh});
   const sx=c.x*vw,sy=c.y*vh,sw=c.w*vw,sh=c.h*vh,[dw,dh]=fit(sw/sh,Wu,Hu);
   cx.save();cx.fillStyle='#000';cx.fillRect(0,0,W,H);
   if(r===90){cx.translate(W,0);cx.rotate(Math.PI/2)}else if(r===180){cx.translate(W,H);cx.rotate(Math.PI)}else if(r===270){cx.translate(0,H);cx.rotate(-Math.PI/2)}
@@ -1460,7 +1478,7 @@ function upd(){
   if(clips.some(c=>c.b-c.a<0.1))msg='En cada vídeo, el final tiene que ir después del inicio.';
   else if(n*W*H>4e8)msg='El archivo será muy grande.'+(canNative()?'':' Si el navegador se queda sin memoria, acorta los tramos.');
   else if(fm!=='mp4'&&fps.value*sp>50)msg='Más de 50 fotogramas por segundo efectivos: muchos visores no lo reproducen a esa velocidad.';
-  else if(clips.length>1&&clips.some(c=>Math.abs((c.vw/c.vh)/(clips[0].vw/clips[0].vh)-1)>0.01))msg='Los vídeos tienen distinta proporción: el tamaño lo marca el primero y los demás se encajan con bandas negras.';
+  else if(clips.length>1&&!tall()&&clips.some(c=>Math.abs((c.vw/c.vh)/(clips[0].vw/clips[0].vh)-1)>0.01))msg='Los vídeos tienen distinta proporción: el tamaño lo marca el primero y los demás se encajan con bandas negras.';
   w.textContent=msg;w.classList.toggle('hide',!msg);go.disabled=busy||clips.some(c=>c.b-c.a<0.1);
   try{v.playbackRate=$('loop').checked?spd():1}catch(e){}
 }
@@ -1471,7 +1489,7 @@ if(typeof VideoEncoder==='undefined'&&!native){$('fmt').options[2].disabled=true
 if(typeof CompressionStream==='undefined'){$('fmt').options[1].disabled=true}
 $('fmtnote').textContent=NOTE.gif;
 // Cada desplegable de los ajustes se enseña como una fila de botones
-for(const id of['fmt','w','col','q']){
+for(const id of['fmt','w','col','q','ratio']){
   const s=$(id),g=document.createElement('div');g.className='seg';g.setAttribute('role','group');g.setAttribute('aria-label',s.getAttribute('aria-label'));
   const bs=[...s.options].map(o=>{const b=document.createElement('button');b.textContent=o.text;b.title=o.title;b.disabled=o.disabled;
     b.onclick=()=>{s.value=o.value;s.dispatchEvent(new Event('input'))};g.append(b);return b});
@@ -1711,11 +1729,11 @@ async function convertNative(){
   let id=null;
   try{
     await checkEnds();
-    const fm=$('fmt').value,f=+fps.value,sp=spd(),{W,H,Wu,Hu}=outDims(),P=plan(fm),total=P.reduce((s,p)=>s+p.t.length,0),z=cropOn()?crop:FULL;
+    const fm=$('fmt').value,f=+fps.value,sp=spd(),{W,H,Wu,Hu}=outDims(),P=plan(fm),total=P.reduce((s,p)=>s+p.t.length,0);
     // en MP4 el ancho y el alto se redondean a pares después de girar
     const[bw,bh]=rot()%180?[H,W]:[W,H];
     const spec={format:fm,width:bw,height:bh,rotation:rot(),fps:f,speed:sp,frames:total,loop:$('loop').checked,colors:+$('col').value,dither:$('dith').checked,quality:$('q').value,audio:$('aud').checked,
-      clips:P.map(({c})=>{const[w,h]=fit(z.w*c.vw/(z.h*c.vh),bw,bh);return{source:c.file.source,start:c.a,end:c.b,...z,width:Math.max(2,Math.round(w)),height:Math.max(2,Math.round(h))}})};
+      clips:P.map(({c})=>{const z=cropFor(c),[w,h]=fit(z.w*c.vw/(z.h*c.vh),bw,bh);return{source:c.file.source,start:c.a,end:c.b,...z,width:Math.max(2,Math.round(w)),height:Math.max(2,Math.round(h))}})};
     if(cancel)throw 'cancel';
     startJob();id=native.convert(JSON.stringify(spec));
     let s;
