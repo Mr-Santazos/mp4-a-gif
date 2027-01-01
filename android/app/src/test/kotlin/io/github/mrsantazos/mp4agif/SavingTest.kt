@@ -50,6 +50,13 @@ class SavingTest {
     }
 
     @Test
+    fun namesSeveralOriginals() {
+        assertEquals(listOf("Mi web 1", "Otro", "Mi web 2"), Extractor.names(listOf("Mi web", "Otro", "Mi web")))
+        assertEquals(listOf("a b c", "video"), Extractor.names(listOf(" a/b: c\n", "??")))
+        assertEquals(listOf("😀".repeat(80)), Extractor.names(listOf("😀".repeat(90))))
+    }
+
+    @Test
     fun shortensLongNames() {
         assertEquals("Vídeo 1.5 😀.mp4", Gallery.shortName("Vídeo 1.5 😀.mp4"))
         assertEquals("😀".repeat(45) + ".gif", Gallery.shortName("😀".repeat(80) + ".gif"))

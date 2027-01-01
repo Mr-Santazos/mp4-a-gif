@@ -58,16 +58,22 @@ class Gallery(private val resolver: ContentResolver) {
     fun startCopy(file: File, name: String, onSaved: () -> Unit): String {
         val copy = UUID.randomUUID().toString()
         copies[copy] = state("working", 0.0)
-        thread {
-            val total = file.length().coerceAtLeast(1)
-            // la galería ordena por la fecha que lleva dentro el vídeo: sin esto, uno antiguo no sale entre los recientes
-            runCatching { Mp4Date.set(file, System.currentTimeMillis()) }.onFailure { Log.w("Gallery", "fecha", it) }
-            val uri = store(file, name, typeOf(file), "") { copies[copy] = state("working", it.toDouble() / total) }
-            if (uri != null) saved[copy] = uri
-            copies[copy] = state(if (uri != null) "done" else "error", 1.0)
-            if (uri != null) onSaved()
-        }
+        thread { if (saveVideo(copy, file, name) { copies[copy] = state("working", it) }) onSaved() }
         return copy
+    }
+
+    /** Copia un archivo y espera a que termine. Devuelve su identificador para [savedUri], o null si no se ha podido. */
+    fun copyNow(file: File, name: String, onProgress: (Double) -> Unit): String? =
+        UUID.randomUUID().toString().takeIf { saveVideo(it, file, name, onProgress) }
+
+    private fun saveVideo(copy: String, file: File, name: String, onProgress: (Double) -> Unit): Boolean {
+        val total = file.length().coerceAtLeast(1)
+        // la galería ordena por la fecha que lleva dentro el vídeo: sin esto, uno antiguo no sale entre los recientes
+        runCatching { Mp4Date.set(file, System.currentTimeMillis()) }.onFailure { Log.w("Gallery", "fecha", it) }
+        val uri = store(file, name, typeOf(file), "") { onProgress(it.toDouble() / total) }
+        if (uri != null) saved[copy] = uri
+        copies[copy] = state(if (uri != null) "done" else "error", 1.0)
+        return uri != null
     }
 
     /** Dónde ha quedado una copia terminada. */

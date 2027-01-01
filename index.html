@@ -69,7 +69,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .pick .opts{display:grid;gap:8px;max-height:60vh;overflow:auto}
 .pick .opt{display:grid;grid-template-columns:auto 112px minmax(0,1fr);gap:12px;align-items:center;padding:8px;border-radius:var(--r);cursor:pointer}
 .pick .opt:has(:checked){background:var(--key)}
-.pick input[type=radio]{width:20px;height:20px;margin:0 0 0 6px;accent-color:var(--red)}
+.pick .opt input{width:20px;height:20px;margin:0 0 0 6px;accent-color:var(--red)}
 .pick .th{width:112px;height:63px;background:#000;border-radius:8px;overflow:hidden}
 .pick .th>*{width:100%;height:100%;max-height:none;object-fit:contain;display:block}
 .pick .tx b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:15px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
@@ -441,8 +441,10 @@ aside>.chk{border-bottom:1px solid var(--line);padding:8px 0}
       <div class="opts" id="lopts" role="radiogroup" aria-label="Vídeos encontrados"></div>
       <select id="lres" aria-label="Resolución"></select>
       <button class="go" id="lok" type="button">Traer este vídeo</button>
+      <button class="hide" id="lmany" type="button"></button>
     </div>
     <p class="sum" id="lmsg" role="status">Trae solo vídeos tuyos o que tengas permiso para descargar.</p>
+    <button class="hide" id="lsee" type="button">Ver en la galería</button>
     <button class="hide" id="lcancel" type="button">Cancelar</button>
     <div id="chain" class="hide">
       <p class="sum">Unir otro vídeo a continuación del abierto</p>
@@ -914,8 +916,16 @@ const sayIn=id=>(t,bad)=>{const m=$(id);m.textContent=t;m.className=bad?'warn':'
 const progIn=id=>p=>{$(id).classList.toggle('hide',p===null);$(id).firstElementChild.style.width=(p||0)*100+'%'};
 const lsay=sayIn('lmsg'),lprog=progIn('lbar');
 // Dónde se enseña la extracción de un enlace: en «Vídeos» o en «Tele»
-const LUI={say:lsay,prog:lprog,box:'lpick',opts:'lopts',res:'lres',ok:'lok'};
+const LUI={say:lsay,prog:lprog,box:'lpick',opts:'lopts',res:'lres',ok:'lok',many:'lmany'};
 class LinkError extends Error{}
+// Se ha cancelado cuando ya había originales guardados
+class SavedSome extends Error{constructor(n){super();this.n=n}}
+const nOriginals=n=>n===1?'1 original':n+' originales';
+function batchDone({saved,copy,failed}){
+  const why=failed.map(f=>`«${f.title}»: ${f.error}`).join(' ');
+  lsay((saved?`${nOriginals(saved)} en la galería, en la carpeta «MP4 a GIF».`:'No se ha podido guardar ningún vídeo.')+(why?(saved?` ${failed.length===1?'Ha fallado 1':'Han fallado '+failed.length}. `:' ')+why:''),!!failed.length);
+  seeSaved($('lsee'),copy);
+}
 async function findServer(signal){
   const base=SERVER||new URL('.',location.href).href.replace(/\/$/,'');
   if(!/^https?:/.test(base))return null;
@@ -930,6 +940,7 @@ async function readBody(r,label){
 // Quién extrae el vídeo: la app de Android o server/server.py. Los dos informan igual del avance
 const nativeSource={
   create:async(url,page)=>native.start(url,page||''),state:async id=>JSON.parse(native.state(id)),pick:async(id,item,height)=>native.pick(id,item,height),
+  saveAll:async(id,items,height)=>native.saveAll(id,JSON.stringify(items),height),
   file:(id,signal)=>fetch('/video/'+id,{signal}),drop:id=>native.cancel(id),
   // el archivo se queda en el móvil mientras el vídeo esté abierto, para guardar el original sin pasarlo por la página
   keep:id=>({id,save:name=>native.saveOriginal(id,name),release:()=>native.cancel(id)})};
@@ -949,16 +960,17 @@ function serverSource(base,signal){
     drop:id=>fetch(`${base}/api/videos/${id}`,{method:'DELETE',keepalive:true}).catch(()=>{})};
 }
 const clock=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60,p=x=>String(x).padStart(2,'0');return(h?h+':'+p(m):m)+':'+p(s%60)};
-// Deja elegir entre los vídeos encontrados y sus resoluciones. Si no hay nada que elegir, sigue sin preguntar
-function chooseVideo(videos,signal,ui){
+// Deja elegir entre los vídeos encontrados y sus resoluciones. Si no hay nada que elegir, sigue sin preguntar.
+// Con canSave también se pueden marcar varios para guardarlos sin abrirlos: entonces devuelve items en vez de item
+function chooseVideo(videos,signal,ui,canSave){
   if(videos.length===1&&videos[0].heights.length<2)return Promise.resolve({item:0,height:0});
-  const L=$(ui.opts),R=$(ui.res);L.textContent='';
+  const L=$(ui.opts),R=$(ui.res),ok=$(ui.ok),okText=ok.textContent,M=ui.many&&$(ui.many);let many=false;L.textContent='';
   const setRes=v=>{
     R.textContent='';for(const h of v.heights)R.add(new Option(h+'p'+({2160:' (4K)',1440:' (2K)',1080:' (Full HD)',720:' (HD)'}[h]||''),h));
     const def=v.heights.find(h=>h<=1080)||v.heights[v.heights.length-1];if(def)R.value=def;R.classList.toggle('hide',v.heights.length<2)};
   videos.forEach((v,i)=>{
     const o=document.createElement('label');o.className='opt';
-    const r=document.createElement('input');r.type='radio';r.name=ui.opts;r.value=i;r.checked=!i;r.onchange=()=>setRes(v);
+    const r=document.createElement('input');r.type='radio';r.name=ui.opts;r.value=i;r.checked=!i;r.onchange=()=>many?marked():setRes(v);
     const th=document.createElement('span');th.className='th';
     const tx=document.createElement('span');tx.className='tx';const b=document.createElement('b'),sm=document.createElement('small');b.textContent=v.title;tx.append(b,sm);
     let d=v.duration,size='';const info=()=>{const name=v.preview?decodeURI(v.preview.split(/[?#]/)[0].split('/').pop()):'';sm.textContent=[d?clock(d):'',size||(v.heights.length?'hasta '+v.heights[0]+'p':''),name].filter(Boolean).join(' · ')};
@@ -966,22 +978,40 @@ function chooseVideo(videos,signal,ui){
     if(v.thumbnail){const im=document.createElement('img');im.alt='';im.referrerPolicy='no-referrer';im.onerror=()=>{im.remove();frame()};im.src=v.thumbnail;th.append(im)}else frame();
     try{info()}catch(e){sm.textContent=''}
     o.append(r,th,tx);L.append(o)});
+  const inputs=[...L.querySelectorAll('input')],ask=()=>ui.say(many?'Marca los vídeos que quieres guardar en la galería.':videos.length>1?`Hay ${videos.length} vídeos en esta página. Elige cuál quieres.`:'Elige la resolución.');
+  const marked=()=>{const n=inputs.filter(x=>x.checked).length;ok.disabled=!n;ok.textContent=!n?'Marca algún vídeo':n===1?'Guardar 1 original':`Guardar ${n} originales`};
+  let one=0;
+  const setMany=on=>{
+    if(on)one=inputs.findIndex(x=>x.checked);
+    many=on;L.setAttribute('role',on?'group':'radiogroup');
+    inputs.forEach((x,i)=>{x.type=on?'checkbox':'radio';x.checked=on||i===one});
+    M.textContent=on?'Volver a elegir uno':'Guardar varios originales';
+    if(on){const hs=[...new Set(videos.flatMap(v=>v.heights))].sort((a,b)=>b-a);setRes({heights:hs});marked();
+      // cada vídeo llega hasta donde puede: la resolución elegida es un máximo
+      for(const o of R.options)o.textContent='Hasta '+o.textContent}
+    else{ok.disabled=false;ok.textContent=okText;setRes(videos[one])}
+    ask()};
+  if(M){M.classList.toggle('hide',!canSave||videos.length<2);M.textContent='Guardar varios originales';M.onclick=()=>setMany(!many)}
   setRes(videos[0]);$(ui.box).classList.remove('hide');ui.prog(null);
-  ui.say(videos.length>1?`Hay ${videos.length} vídeos en esta página. Elige cuál quieres.`:'Elige la resolución.');
+  ask();
   $(ui.box).scrollIntoView({block:'nearest'});
   return new Promise((res,rej)=>{
     signal.addEventListener('abort',()=>rej(signal.reason),{once:true});
-    $(ui.ok).onclick=()=>{const item=+L.querySelector(':checked').value;res({item,height:videos[item].heights.length?+R.value:0})};
-  }).finally(()=>{$(ui.box).classList.add('hide');L.textContent=''});
+    ok.onclick=()=>{
+      if(many)return res({items:inputs.flatMap((x,i)=>x.checked?[i]:[]),height:R.options.length?+R.value:0});
+      const item=+L.querySelector(':checked').value;res({item,height:videos[item].heights.length?+R.value:0})};
+  }).finally(()=>{$(ui.box).classList.add('hide');ok.disabled=false;ok.textContent=okText;L.setAttribute('role','radiogroup');L.textContent=''});
 }
 async function extractLink(src,url,signal,page,ui=LUI,take){
-  const id=await src.create(url,page);let kept=false;
+  const id=await src.create(url,page);let kept=false,saved=0;
   try{
     for(;;){
       signal.throwIfAborted();
       const j=await src.state(id);
       if(j.status==='error')throw new LinkError(j.error);
-      if(j.status==='choose'){const c=await chooseVideo(j.videos,signal,ui);ui.say('Preparando la descarga…');await src.pick(id,c.item,c.height);continue}
+      if(j.status==='choose'){const c=await chooseVideo(j.videos,signal,ui,!!src.saveAll);ui.say('Preparando la descarga…');await(c.items?src.saveAll(id,c.items,c.height):src.pick(id,c.item,c.height));continue}
+      if(j.status==='saved')return{batch:j};
+      saved=j.saved||0;
       if(j.status==='ready'){
         if(take)return take(id,j.title);
         const r=await src.file(id,signal);if(!r.ok)throw new LinkError('El vídeo ya no está disponible. Vuelve a intentarlo.');
@@ -992,10 +1022,10 @@ async function extractLink(src,url,signal,page,ui=LUI,take){
         return f;
       }
       ui.prog(j.progress);
-      ui.say(j.kind==='update'?'Actualizando el extractor para reintentarlo…':!j.kind?'Buscando el vídeo en la página…':j.progress===1?'Preparando el vídeo…':`Extrayendo el ${j.kind==='audio'?'audio':'vídeo'}…`+(j.progress===null?'':` ${Math.round(j.progress*100)} %`));
+      ui.say((j.total>1?`Vídeo ${j.item} de ${j.total}. `:'')+(j.kind==='save'?'Guardando en la galería…':j.total&&!j.kind?'Preparando la descarga…':j.kind==='update'?'Actualizando el extractor para reintentarlo…':!j.kind?'Buscando el vídeo en la página…':j.progress===1?'Preparando el vídeo…':`Extrayendo el ${j.kind==='audio'?'audio':'vídeo'}…`+(j.progress===null?'':` ${Math.round(j.progress*100)} %`)));
       await pause(700);
     }
-  }finally{if(!kept)src.drop(id)}
+  }catch(e){if(signal.aborted&&saved)throw new SavedSome(saved);throw e}finally{if(!kept)src.drop(id)}
 }
 // Sin servidor solo sirven los enlaces directos a un archivo, y si su web permite leerlo desde otras
 async function direct(url,signal){
@@ -1019,7 +1049,7 @@ async function addLink(replace,page){
   if(link)return;
   const url=readLink();if(!url)return;const typed=$('lurl').value;
   link=new AbortController();const{signal}=link;
-  $('lgo').disabled=true;$('lcancel').classList.remove('hide');renderClips();lsay('Buscando el vídeo en la página…');
+  $('lgo').disabled=true;$('lcancel').classList.remove('hide');renderClips();lsay('Buscando el vídeo en la página…');seeSaved($('lsee'));
   let f=null;
   try{
     const base=native?null:await findServer(signal),src=native?nativeSource:base?serverSource(base,signal):null;
@@ -1027,13 +1057,14 @@ async function addLink(replace,page){
     if(!f){
       lsay('Desde aquí solo se pueden traer enlaces directos a un archivo de vídeo, si su web lo permite. Para páginas como YouTube o TikTok hace falta la app de Android. ',true);
       const a=document.createElement('a');a.href=LHELP;a.target='_blank';a.rel='noopener';a.textContent='Cómo hacerlo';a.style.color='inherit';$('lmsg').append(a);return}
+    if(f.batch){batchDone(f.batch);if(f.batch.saved)openLink=typed;f=null;return}
     f.fromLink=true;lprog(null);
     if(busy)lsay('Vídeo listo. Se abrirá cuando termine la conversión en marcha.');
     while(busy){await pause(300);signal.throwIfAborted()}
     if(await addFiles([f],replace)){lsay('Vídeo listo.');openLink=typed;f=null}
     else lsay('El vídeo se ha extraído, pero tu navegador no puede abrirlo.',true);
   }catch(e){
-    if(signal.aborted)lsay('Cancelado.');
+    if(signal.aborted)lsay('Cancelado.'+(e instanceof SavedSome?` Antes se ${e.n===1?'ha':'han'} guardado ${nOriginals(e.n)} en la galería.`:''));
     else{lsay((e instanceof LinkError?e.message:'No se ha podido traer el vídeo. Vuelve a intentarlo.')+(native&&!page?' Prueba con «Abrir la página'+(replace?'':' y unir')+'»: inicia sesión si te lo pide y pulsa «play» en el vídeo.':''),true);if(!(e instanceof LinkError))console.error(e)}
   }finally{if(f&&f.original)f.original.release();link=null;lprog(null);$('lgo').disabled=false;$('lcancel').classList.add('hide');renderClips()}
 }
