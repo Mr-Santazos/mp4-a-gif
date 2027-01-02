@@ -23,6 +23,12 @@
     <string name="converted">Tu conversión está lista</string>
     <string name="not_converted">No se ha podido convertir</string>
     <string name="extracting">Trayendo el vídeo</string>
+    <string name="saving_originals">Guardando los originales</string>
+    <plurals name="originals_saved">
+        <item quantity="one">%d vídeo guardado en la galería</item>
+        <item quantity="many">%d vídeos guardados en la galería</item>
+        <item quantity="other">%d vídeos guardados en la galería</item>
+    </plurals>
     <string name="saved">Guardado en la galería</string>
     <string name="no_viewer">No hay ninguna app para abrirlo. El archivo está guardado en la galería.</string>
     <string name="no_picker">Este móvil no tiene ninguna app para elegir archivos.</string>

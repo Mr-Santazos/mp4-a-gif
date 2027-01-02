@@ -34,6 +34,7 @@ La carpeta `android/` contiene una app con la misma página dentro, que además 
 
 - Pega el enlace en la app, o usa Compartir → «MP4 a GIF» desde YouTube, el navegador u otra app.
 - Si el vídeo tiene varias resoluciones, o la página varios vídeos, se elige cuál traer. Lo mismo ocurre al usar el servidor.
+- Si la página tiene varios vídeos, «Guardar varios originales» permite marcar los que se quieran y los guarda en la galería sin abrirlos. La descarga sigue al cambiar de aplicación, y si uno falla continúa con los demás.
 - «Abrir la página» muestra la web dentro de la app. Sirve para los vídeos que solo se cargan al pulsar «play» (la app detecta el archivo que pide el reproductor) y para las webs que exigen iniciar sesión, como Instagram o X. Con un vídeo ya abierto, «Abrir la página y unir» añade a continuación el que se encuentre.
 - La pestaña «Fotos» descarga de una vez las fotos de una web: ver [Fotos de una web](#fotos-de-una-web).
 - La pestaña «Tele» reproduce una lista de vídeos, fotos y GIF en la tele: ver [En la tele](#en-la-tele).

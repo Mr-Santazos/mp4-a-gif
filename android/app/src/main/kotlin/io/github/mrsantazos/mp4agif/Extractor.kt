@@ -16,11 +16,20 @@ import java.util.concurrent.Executors
 /** Extrae el vídeo de un enlace con yt-dlp, en el propio móvil. Hace lo mismo que server/server.py. */
 class Extractor(private val context: Context) {
     private class Job(val url: String, val page: JSONObject?, val folder: File) {
-        @Volatile var state = working(null, null)
+        @Volatile var state = working(null, null, null)
         @Volatile var file: File? = null
         @Volatile var cancelled = false
         @Volatile var videos = emptyList<JSONObject>()
+        /** Al guardar varios: cuál se está trayendo, cuántos son y cuántos se han guardado ya. */
+        @Volatile var batch: Batch? = null
+
+        fun working(progress: Double?, kind: String?) {
+            val now = working(progress, kind, batch)
+            state = now
+        }
     }
+
+    private class Batch(val item: Int, val total: Int, val saved: Int)
 
     private val jobs = ConcurrentHashMap<String, Job>()
     private val root = File(context.cacheDir, "videos")
@@ -40,7 +49,7 @@ class Extractor(private val context: Context) {
         val id = UUID.randomUUID().toString()
         val job = Job(url, page.takeIf { it.isNotEmpty() }?.let(::JSONObject), File(root, id))
         jobs[id] = job
-        run(id, job) { find(id, job) }
+        run(id, job) { attempt(job) { find(id, job) } }
         return id
     }
 
@@ -48,8 +57,49 @@ class Extractor(private val context: Context) {
     fun pick(id: String, item: Int, height: Int) {
         val job = jobs[id] ?: return
         val video = job.videos.getOrNull(item) ?: return
-        job.state = working(null, null)
-        run(id, job) { download(id, job, item, video, height) }
+        job.working(null, null)
+        run(id, job) { attempt(job) { download(id, job, item, video, height) } }
+    }
+
+    /**
+     * Descarga varios de los vídeos encontrados y los guarda uno a uno, sin abrirlos. Si uno falla, sigue con los demás.
+     * save: guarda el archivo con ese nombre y devuelve el identificador de la copia, o null si no ha podido.
+     */
+    fun saveAll(id: String, items: List<Int>, height: Int, save: (File, String, (Double) -> Unit) -> String?) {
+        val job = jobs[id] ?: return
+        val chosen = items.distinct().filter { it in job.videos.indices }
+        if (chosen.isEmpty()) return
+        val names = names(chosen.map { job.videos[it].getString("title") })
+        job.batch = Batch(1, chosen.size, 0)
+        job.working(null, null)
+        var saved = 0
+        val title = context.getString(R.string.saving_originals)
+        run(id, job, title, { context.resources.getQuantityString(R.plurals.originals_saved, saved, saved).takeIf { saved > 0 } }) {
+            val failed = JSONArray()
+            var last: String? = null
+            chosen.forEachIndexed { i, item ->
+                if (job.cancelled) return@run
+                job.batch = Batch(i + 1, chosen.size, saved)
+                job.working(null, null)
+                BackgroundWork.progress(context, "extract-$id", i.toDouble() / chosen.size)
+                try {
+                    Tools.prepare(context)
+                    val file = retrying(job) { fetch(id, job, item, job.videos[item], height) }
+                    if (job.cancelled) return@run
+                    job.working(0.0, "save")
+                    last = save(file, "${names[i]}.${file.extension}") { job.working(it, "save") }
+                        ?: throw IllegalStateException(NOT_SAVED)
+                    saved++
+                } catch (e: Exception) {
+                    if (job.cancelled) return@run
+                    Log.e(TAG, "guardar ${item + 1}", e)
+                    failed.put(JSONObject().put("title", names[i]).put("error", explain(e)))
+                }
+            }
+            job.folder.listFiles()?.forEach { if (it.name.startsWith("video.")) it.delete() }
+            job.state = JSONObject().put("status", "saved").put("saved", saved).put("copy", last.orEmpty())
+                .put("failed", failed).toString()
+        }
     }
 
     fun file(id: String): File? = jobs[id]?.file
@@ -79,14 +129,17 @@ class Extractor(private val context: Context) {
         worker.shutdown()
     }
 
-    private fun run(id: String, job: Job, step: () -> Unit) {
+    /** result: lo que se avisa al terminar si la app no está a la vista, o null para no avisar. */
+    private fun run(
+        id: String, job: Job, title: String = context.getString(R.string.extracting), result: () -> String? = { null }, step: () -> Unit
+    ) {
         val key = "extract-$id"
-        BackgroundWork.begin(context, key, context.getString(R.string.extracting))
+        BackgroundWork.begin(context, key, title)
         worker.execute {
             try {
-                if (!job.cancelled) attempt(job, step)
+                if (!job.cancelled) step()
             } finally {
-                BackgroundWork.end(context, key, null)
+                BackgroundWork.end(context, key, result().takeIf { !job.cancelled })
             }
         }
     }
@@ -94,22 +147,24 @@ class Extractor(private val context: Context) {
     private fun attempt(job: Job, step: () -> Unit) {
         try {
             Tools.prepare(context)
-            try {
-                step()
-            } catch (e: Exception) {
-                // las webs cambian a menudo: si falla sin motivo claro, lo reintenta con el último yt-dlp
-                if (job.cancelled || explain(e) != UNKNOWN) throw e
-                Log.w(TAG, "se actualiza yt-dlp y se reintenta", e)
-                job.state = working(null, "update")
-                if (YoutubeDL.updateYoutubeDL(context) != YoutubeDL.UpdateStatus.DONE || job.cancelled) throw e
-                job.state = working(null, null)
-                step()
-            }
+            retrying(job, step)
         } catch (e: Exception) {
             if (job.cancelled) return
             Log.e(TAG, "extracción", e)
             job.state = failed(explain(e))
         }
+    }
+
+    private fun <T> retrying(job: Job, step: () -> T): T = try {
+        step()
+    } catch (e: Exception) {
+        // las webs cambian a menudo: si falla sin motivo claro, lo reintenta con el último yt-dlp
+        if (job.cancelled || explain(e) != UNKNOWN) throw e
+        Log.w(TAG, "se actualiza yt-dlp y se reintenta", e)
+        job.working(null, "update")
+        if (YoutubeDL.updateYoutubeDL(context) != YoutubeDL.UpdateStatus.DONE || job.cancelled) throw e
+        job.working(null, null)
+        step()
     }
 
     private fun request(job: Job, urls: List<String>): YoutubeDLRequest {
@@ -204,6 +259,18 @@ class Extractor(private val context: Context) {
     }
 
     private fun download(id: String, job: Job, item: Int, video: JSONObject, height: Int) {
+        val file = fetch(id, job, item, video, height)
+        job.file = file
+        job.state = JSONObject()
+            .put("status", "ready")
+            .put("title", video.getString("title"))
+            .put("ext", file.extension)
+            .toString()
+    }
+
+    /** Trae uno de los vídeos a la carpeta del trabajo, en lugar del que hubiera. */
+    private fun fetch(id: String, job: Job, item: Int, video: JSONObject, height: Int): File {
+        job.folder.listFiles()?.forEach { if (it.name.startsWith("video.")) it.delete() }
         val request = request(job, listOf(job.url))
             // reutiliza lo ya encontrado; si los enlaces han caducado, yt-dlp vuelve a abrir la página
             .addOption("--load-info-json", info(job, item).path)
@@ -221,17 +288,11 @@ class Extractor(private val context: Context) {
             if (line.startsWith(MARK)) {
                 val (codec, percent) = line.removePrefix(MARK).trim().split(Regex("\\s+"), 2)
                 val progress = percent.removeSuffix("%").toDoubleOrNull()?.div(100)
-                job.state = working(progress, if (codec == "none") "audio" else "video")
+                job.working(progress, if (codec == "none") "audio" else "video")
             }
         }.out
-        val file = job.folder.listFiles()?.firstOrNull { it.name.startsWith("video.") && it.extension != "part" }
+        return job.folder.listFiles()?.firstOrNull { it.name.startsWith("video.") && it.extension != "part" }
             ?: throw IllegalStateException(output)
-        job.file = file
-        job.state = JSONObject()
-            .put("status", "ready")
-            .put("title", video.getString("title"))
-            .put("ext", file.extension)
-            .toString()
     }
 
     companion object {
@@ -241,10 +302,29 @@ class Extractor(private val context: Context) {
         private const val MAX_CHOICES = 12
         private const val UNKNOWN = "No se ha podido extraer el vídeo de ese enlace."
 
-        private fun working(progress: Double?, kind: String?) = JSONObject()
+        private const val NOT_SAVED = "no se ha guardado"
+
+        /**
+         * Nombres de archivo para unos títulos. Los vídeos detectados en una página se llaman todos como ella: se numeran,
+         * porque Android no admite más de 32 archivos con el mismo nombre.
+         */
+        fun names(titles: List<String>): List<String> {
+            val clean = titles.map { title ->
+                val points = title.replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1f\\s]+"), " ").trim().codePoints().limit(80).toArray()
+                String(points, 0, points.size).ifBlank { "video" }
+            }
+            val seen = HashMap<String, Int>()
+            return clean.map { name ->
+                val n = seen.merge(name, 1, Int::plus)
+                if (clean.count { it == name } > 1) "$name $n" else name
+            }
+        }
+
+        private fun working(progress: Double?, kind: String?, batch: Batch?) = JSONObject()
             .put("status", "working")
             .put("progress", progress ?: JSONObject.NULL)
             .put("kind", kind ?: JSONObject.NULL)
+            .apply { if (batch != null) put("item", batch.item).put("total", batch.total).put("saved", batch.saved) }
             .toString()
 
         /** optString devuelve "null" cuando el valor es null. */
@@ -262,6 +342,7 @@ class Extractor(private val context: Context) {
             "unsupported url|no video|no media" to "No se ha encontrado ningún vídeo en ese enlace.",
             "unavailable|removed|http error 404|http error 410" to "El vídeo ya no existe o no está disponible.",
             "resolve|timed out|unreachable|connection|no address" to "No se ha podido conectar con esa web. Comprueba tu conexión.",
+            NOT_SAVED to "No se ha podido guardar en la galería. Comprueba que queda espacio en el móvil.",
             "no space left" to "No queda espacio en el móvil.",
         ).map { (pattern, text) -> Regex(pattern, RegexOption.IGNORE_CASE) to text }
 

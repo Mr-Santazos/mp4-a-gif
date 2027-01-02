@@ -242,6 +242,12 @@ class MainActivity : Activity() {
         @JavascriptInterface fun photosCancel() = Photos.cancelDownload()
         @JavascriptInterface fun state(id: String) = extractor.state(id)
         @JavascriptInterface fun pick(id: String, item: Int, height: Int) = extractor.pick(id, item, height)
+        /** items: las posiciones de los vídeos elegidos, en JSON. El avance se sigue con [state]. */
+        @JavascriptInterface fun saveAll(id: String, items: String, height: Int) {
+            runOnUiThread(::askForNotifications)
+            val chosen = JSONArray(items).let { list -> (0 until list.length()).map(list::getInt) }
+            extractor.saveAll(id, chosen, height, gallery::copyNow)
+        }
         @JavascriptInterface fun cancel(id: String) = extractor.cancel(id)
         /** Busca teles en la red mientras se está viendo la lista. */
         @JavascriptInterface fun castSearch(on: Boolean) = Cast.search(on)
